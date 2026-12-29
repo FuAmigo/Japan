@@ -41,11 +41,21 @@ label{display:block;font-size:13px;color:var(--mu);margin-top:8px}
 <main>
 <h1>日本購物比價本</h1>
 <div class="bar"><input id="q" placeholder="搜尋商品或店家" aria-label="搜尋"><button class="p" id="add" disabled>新增紀錄</button></div>
+<button id="merge">合併商品名稱</button>
 <div id="st">載入中…</div>
 <div id="list"></div>
 <label>匯入舊網站照片檔<input id="imp" type="file" accept=".json"></label>
 </main>
 
+<dialog id="conf"><h2>⚠️ 確定要刪除？</h2><p id="cmsg"></p>
+<div class="ft"><button id="cno">取消</button><button class="p" id="cyes">刪除</button></div></dialog>
+<dialog id="mg"><h2>合併商品名稱</h2>
+<div id="sim"></div>
+<input id="mq" placeholder="搜尋名稱" aria-label="搜尋名稱">
+<div id="mlist" style="max-height:35vh;overflow:auto"></div>
+<label>合併後的名稱<input id="target" list="names"></label>
+<div id="mmsg" class="low" role="alert"></div>
+<div class="ft"><button id="mno">關閉</button><button class="p" id="myes">合併</button></div></dialog>
 <dialog id="dlg">
 <label>商品名稱（同名會自動比價）<input id="name" list="names"></label><datalist id="names"></datalist>
 <label>哪裡購入<input id="store" placeholder="例：唐吉訶德 新宿店"></label>
@@ -117,10 +127,7 @@ function render(){
         Math.round(diff)>0?el('small',null,'每個比最低價貴 '+nt(diff)):el('div','low','最低價'));
       const e=el('button',null,'編輯'),x=el('button',null,'刪除');
       e.onclick=()=>open(d);
-      x.onclick=async()=>{
-        if(x.textContent==='刪除'){x.textContent='再按一次確定刪除';setTimeout(()=>x.textContent='刪除',4000);return}
-        try{await col.doc(d.id).delete()}catch(err){$('st').textContent='刪除失敗，請稍後再試。'}
-      };
+      x.onclick=()=>askDelete(d);
       if((+d.qty||1)>1||d.date||d.note)info.append(el('small',null,[(+d.qty||1)+' 入',d.date,d.note].filter(Boolean).join('　')));
       ac.append(e,x);info.append(ac);row.append(ph,info);a.append(row);
     });
@@ -177,7 +184,7 @@ $('save').onclick=async()=>{
 };
 
 // 貼上 Apps Script 的網頁應用程式網址（結尾是 /exec）
-const API='https://script.google.com/macros/s/AKfycbwdLUqymZnzs3WYg-NrPikYQVI23VS3zG0exDiIRNJ8SLgStaxo7acOIl3rkvcXFlNV/exec';
+const API='請貼上網址';
 let last='';
 async function api(body){
   const r=await fetch(API,body?{method:'POST',body:JSON.stringify(body)}:undefined);
@@ -207,11 +214,71 @@ async function fetchRate(){
   }catch(e){$('rinfo').textContent='抓不到台銀匯率，請手動輸入。'}
 }
 $('date').onchange=fetchRate;
+let delId='';
+function askDelete(d){
+  delId=d.id;
+  $('cmsg').textContent='「'+d.name+'」（'+d.store+'）刪除後，網站上就看不到這筆紀錄。';
+  $('conf').showModal();
+}
+$('cno').onclick=()=>$('conf').close();
+$('cyes').onclick=async()=>{
+  $('cyes').disabled=true;
+  try{await col.doc(delId).delete()}catch(e){$('st').textContent='刪除失敗，請稍後再試。'}
+  $('cyes').disabled=false;$('conf').close();
+};
+
+const picked=new Set();let sure=false;
+const norm=n=>String(n).normalize('NFKC').toLowerCase().replace(/[\s()・\-_\/]/g,'');
+const counts=()=>{const m=new Map();items.forEach(d=>{const n=String(d.name).trim();m.set(n,(m.get(n)||0)+1)});return m};
+const unsure=()=>{sure=false;$('myes').textContent='合併';$('mmsg').textContent=''};
+function drawNames(){
+  const q=norm($('mq').value),list=$('mlist');list.textContent='';
+  [...counts()].sort((a,b)=>a[0].localeCompare(b[0],'zh-Hant')).forEach(([n,c])=>{
+    if(q&&!norm(n).includes(q))return;
+    const l=el('label'),k=el('input');k.type='checkbox';k.style.width='auto';k.checked=picked.has(n);
+    k.onchange=()=>{k.checked?picked.add(n):picked.delete(n);if(k.checked&&!$('target').value)$('target').value=n;unsure()};
+    l.append(k,' '+n+'（'+c+' 筆）');list.append(l);
+  });
+}
+function drawSimilar(){
+  const box=$('sim'),ns=[...counts().keys()];box.textContent='';
+  const pairs=[];
+  ns.forEach((a,i)=>ns.slice(i+1).forEach(b=>{
+    const x=norm(a),y=norm(b),[s,l]=x.length<y.length?[x,y]:[y,x];
+    if(x===y||(s.length>=3&&l.includes(s)))pairs.push([a,b]);
+  }));
+  if(pairs.length)box.append(el('small',null,'可能是同一商品（點選後請確認）：'));
+  pairs.slice(0,15).forEach(([a,b])=>{
+    const btn=el('button',null,a+' ＋ '+b);
+    btn.onclick=()=>{picked.clear();picked.add(a);picked.add(b);$('target').value=a;$('mq').value='';unsure();drawNames()};
+    box.append(btn);
+  });
+}
+$('merge').onclick=()=>{if(!col)return;picked.clear();$('mq').value=$('target').value='';unsure();drawSimilar();drawNames();$('mg').showModal()};
+$('mq').oninput=drawNames;$('target').oninput=unsure;
+$('mno').onclick=()=>$('mg').close();
+$('myes').onclick=async()=>{
+  const to=$('target').value.trim();
+  if(!picked.size||!to){$('mmsg').textContent='請勾選名稱，並填寫合併後的名稱。';return}
+  $('myes').disabled=$('mno').disabled=true;
+  let done=0;
+  try{
+    await api();
+    const todo=items.filter(d=>picked.has(String(d.name).trim())&&d.name!==to);
+    if(!sure){sure=true;$('mmsg').textContent='將把 '+todo.length+' 筆改名為「'+to+'」，確定請再按一次。';$('myes').textContent='確定合併'}
+    else{
+      for(const d of todo){$('mmsg').textContent='合併中 '+(done+1)+' / '+todo.length;await col.doc(d.id).set({...d,name:to});done++}
+      picked.clear();$('target').value='';unsure();drawSimilar();drawNames();
+      $('mmsg').textContent='已合併 '+done+' 筆。';
+    }
+  }catch(e){$('mmsg').textContent='已改 '+done+' 筆後失敗，請再按一次繼續。'}
+  $('myes').disabled=$('mno').disabled=false;
+};
 const load=()=>api().catch(()=>$('st').textContent='讀取失敗，請確認網路和 Apps Script 網址。');
 if(API.startsWith('https://')){
   col={doc:id=>({set:d=>api({action:'save',id,d}),delete:()=>api({action:'delete',id})})};
   load();
-  setInterval(()=>{if(!document.hidden&&!$('dlg').open)load()},30000);
+  setInterval(()=>{if(!document.hidden&&!document.querySelector('dialog[open]'))load()},30000);
 }else $('st').textContent='尚未設定資料庫網址，請依安裝說明操作。';
 </script>
 </body>

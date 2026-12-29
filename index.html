@@ -184,7 +184,7 @@ $('save').onclick=async()=>{
 };
 
 // 貼上 Apps Script 的網頁應用程式網址（結尾是 /exec）
-const API='請貼上網址';
+const API='https://script.google.com/macros/s/AKfycbwdLUqymZnzs3WYg-NrPikYQVI23VS3zG0exDiIRNJ8SLgStaxo7acOIl3rkvcXFlNV/exec';
 let last='';
 async function api(body){
   const r=await fetch(API,body?{method:'POST',body:JSON.stringify(body)}:undefined);

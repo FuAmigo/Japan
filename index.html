@@ -131,6 +131,14 @@ function render(){
       if((+d.qty||1)>1||d.date||d.note)info.append(el('small',null,[(+d.qty||1)+' 入',d.date,d.note].filter(Boolean).join('　')));
       ac.append(e,x);info.append(ac);row.append(ph,info);a.append(row);
     });
+    const more=el('button',null,'＋ 再記一筆');
+    more.onclick=()=>{
+      open();
+      $('name').value=m.name;$('qty').value=m.qty||1;
+      $('cur').value=m.cur;$('kind').value=m.cur==='TWD'?'ex':'inc';
+      $('tax').value=m.tax!==''&&m.tax!=null?m.tax:10;
+    };
+    a.append(more);
     list.append(a);
   });
   $('st').textContent=!items.length?'還沒有紀錄。按「新增紀錄」記下第一件商品。':list.children.length?'共 '+items.length+' 筆紀錄':'找不到符合的商品。';

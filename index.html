@@ -47,13 +47,19 @@ article button{border-radius:999px;font-size:14px}
 .price b{display:block;font-size:28px;color:var(--ac);line-height:1.2}
 .price small{display:block;color:var(--mu)}
 #sum{white-space:pre-line;font-size:16px}
+summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+summary::after{content:"看更多 ▾";display:block;text-align:right;color:var(--mu);font-size:13px}
+details[open]>summary::after{content:"收起 ▴"}
+summary .tag,summary .price{margin-bottom:4px}
 </style>
 </head>
 <body>
 <main>
 <h1>日本購物比價本</h1>
 <div class="bar" style="margin-bottom:8px"><button id="t1" class="p">比價紀錄</button><button id="t2">購物清單</button></div>
-<div id="shop" hidden><label>清單名稱<input id="trip" value="2027年1月"></label><p id="sum" class="low"></p><div id="wl"></div></div>
+<div id="shop" hidden><label>選擇清單<select id="trip"><option>2027年1月</option></select></label>
+<div class="bar"><input id="nt" placeholder="新清單名稱，例：2027年4月" aria-label="新清單名稱"><button id="ntb">建立清單</button></div>
+<div class="bar" style="margin-top:8px"><input id="wn" placeholder="商品名稱" list="names" aria-label="商品名稱"><button id="wnb" class="p">加入商品</button></div><p id="sum" class="low"></p><div id="wl"></div></div>
 <div id="main">
 <div class="bar"><input id="q" placeholder="搜尋商品或店家" aria-label="搜尋"><button class="p" id="add" disabled>新增紀錄</button></div>
 <button id="merge">合併商品名稱</button>
@@ -118,6 +124,14 @@ function preview(){
 ['price','off','cut','rate','kind','tax'].forEach(i=>$(i).oninput=preview);
 $('cur').oninput=()=>{const t=$('cur').value==='TWD';$('tax').value=t?0:10;$('kind').value=t?'ex':'inc';preview()};
 
+const opened=new Set();
+// 前兩個區塊（標題與價格）永遠顯示，其餘點開才看
+function fold(a,key){
+  const d=el('details'),s=el('summary'),[x,y,...rest]=a.childNodes;
+  s.append(x,y);d.append(s,...rest);d.open=opened.has(key);
+  d.ontoggle=()=>d.open?opened.add(key):opened.delete(key);
+  a.append(d);return a;
+}
 function render(){
   const q=$('q').value.trim().toLowerCase(),groups=new Map();
   items.forEach(d=>{const k=String(d.name).trim().toLowerCase();if(!groups.has(k))groups.set(k,[]);groups.get(k).push(d)});
@@ -161,7 +175,7 @@ function render(){
       $('tax').value=m.tax!==''&&m.tax!=null?m.tax:10;
     };
     a.append(more);
-    list.append(a);
+    list.append(fold(a,'r'+m.name));
   });
   $('st').textContent=!items.length?'還沒有紀錄。按「新增紀錄」記下第一件商品。':list.children.length?'共 '+items.length+' 筆紀錄':'找不到符合的商品。';
 }
@@ -318,7 +332,10 @@ async function addWish(m){
   await wishSave({id:crypto.randomUUID(),trip,name:m.name,store:m.store,jpy:Math.round(m.v.jpy/(+m.qty||1)),qty:1,note:'',done:''});
 }
 function drawWish(force){
-  const trip=$('trip').value.trim(),mine=wishes.filter(w=>String(w.trip)===trip);
+  const sel=$('trip'),cur=sel.value;
+  const names=[...new Set(['2027年1月',...myTrips,...wishes.map(w=>String(w.trip))])];
+  if(sel.options.length!==names.length){sel.textContent='';names.forEach(n=>sel.append(new Option(n)));sel.value=cur}
+  const trip=sel.value,mine=wishes.filter(w=>String(w.trip)===trip);
   // 依目前的比價紀錄，找出每個商品的最低含稅價與照片
   const info=w=>{
     const key=String(w.name).trim().toLowerCase();
@@ -336,8 +353,8 @@ function drawWish(force){
     const {low,free,pic}=info(w),box=el('div','price'),txt=el('div');
     if(pic){const b=el('button','ph'),im=el('img');im.src=pic;im.alt=w.name;im.loading='lazy';b.append(im);b.onclick=()=>{$('big').querySelector('img').src=pic;$('pdel').hidden=true;$('big').showModal()};box.append(b)}
     if(low)txt.append(el('small',null,'最低含稅價（每個）'),el('b',null,yen(low.inc)),el('small',null,low.d.store+'｜退稅後約 '+yen(free)));
-    else txt.append(el('small',null,'比價紀錄找不到同名商品'),el('small',null,'加入時的免稅價 '+yen(w.jpy)));
-    box.append(txt);a.append(el('h2',null,w.name),box);
+    else txt.append(el('small',null,'尚無比價紀錄'+(+w.jpy?'，加入時的免稅價 '+yen(w.jpy):'')));
+    box.append(txt);a.append(el('h2',null,(w.done?'✅ ':'')+w.name),box);
     [['store','店家','text'],['qty','數量','number'],['note','備註','text']].forEach(([k,label,type])=>{
       const l=el('label',null,label),i=el('input');i.type=type;i.value=w[k];
       i.onchange=()=>{w[k]=i.value;i.blur();wishSave(w)};l.append(i);a.append(l);
@@ -346,10 +363,23 @@ function drawWish(force){
     c.type='checkbox';c.style.width='auto';c.checked=!!w.done;c.onchange=()=>{w.done=c.checked?'是':'';c.blur();wishSave(w)};
     l.append(c,' 已購買');
     x.onclick=()=>ask('從購物清單移除「'+w.name+'」？比價紀錄不會受影響。',()=>api({action:'wishDelete',id:w.id}));
-    a.append(l,x);$('wl').append(a);
+    a.append(l,x);$('wl').append(fold(a,'w'+w.id));
   });
 }
 $('trip').onchange=()=>drawWish(true);
+const myTrips=[];
+$('ntb').onclick=()=>{
+  const n=$('nt').value.trim();if(!n)return;
+  if(!myTrips.includes(n))myTrips.push(n);
+  $('nt').value='';drawWish(true);$('trip').value=n;drawWish(true);
+};
+$('wnb').onclick=async()=>{
+  const name=$('wn').value.trim(),trip=$('trip').value;if(!name)return;
+  if(wishes.some(w=>String(w.trip)===trip&&w.name===name)){$('sum').textContent='「'+name+'」已經在清單裡';return}
+  $('wnb').disabled=true;$('sum').textContent='加入中…';
+  await wishSave({id:crypto.randomUUID(),trip,name,store:'',jpy:0,qty:1,note:'',done:''});
+  $('wn').value='';$('wnb').disabled=false;drawWish(true);
+};
 
 const picked=new Set();let sure=false;
 const norm=n=>String(n).normalize('NFKC').toLowerCase().replace(/[\s()・\-_\/]/g,'');

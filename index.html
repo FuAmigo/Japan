@@ -61,15 +61,12 @@ summary>.tag>span{display:inline-block}
 summary>.pics:empty{display:none}
 summary>.tag:has(+.pics:empty){grid-column:1/4}
 summary::after{grid-column:1/-1}
-details:not([open])>summary>.pics>.ph:nth-child(n+2){display:none}
-details[open]>summary>.pics:not(:empty){grid-area:3/1/4/4;flex-wrap:wrap;gap:4px}
-details[open]>summary>.tag{grid-column:1/4}
 article>details>summary>h2{margin-bottom:4px}
 </style>
 </head>
 <body>
 <main>
-<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-09</small></h1>
+<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-10</small></h1>
 <div class="bar" style="margin-bottom:8px"><button id="t1" class="p">比價紀錄</button><button id="t2">購物清單</button></div>
 <div id="shop" hidden><label>選擇清單<select id="trip"><option value="">尚無清單</option></select></label>
 <div class="bar"><input id="nt" placeholder="新清單名稱，例：2027年4月" aria-label="新清單名稱"><button id="ntb">建立清單</button></div>
@@ -170,7 +167,9 @@ function render(){
     ap.onclick=()=>{phTarget=g[0].id;$('addph').click()};
     aw.onclick=()=>addWish(m);
     aw.className='addw';
-    a.append(strip,aw,ap);
+    const more_=el('div');more_.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px';
+    more_.append(...[...strip.children].slice(1));
+    a.append(strip,aw,more_,ap);
     g.forEach(d=>{
       const row=el('div','row'),info=el('div','in'),ac=el('div','ac');
       const diff=d.v.unit-m.v.unit;

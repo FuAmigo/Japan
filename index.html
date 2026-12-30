@@ -54,13 +54,13 @@ summary .tag,summary .price{margin-bottom:4px}
 /* 照片與黃色價格牌並列 */
 article>details>summary{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
 summary::after{flex-basis:100%}
-article>details>summary>h2{flex:1 1 calc(100% - 80px);min-width:0}
+article>details>summary>h2{flex:1 1 calc(100% - 130px);min-width:0}
 summary>.pics{order:1;flex:none;display:flex;align-items:center}
 summary>.pics:empty{display:none}
 summary>.pics~*,summary>.tag{order:2}
 summary>.tag{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
 summary::after{order:5}
-article>details>summary>.addw{order:0;flex:none;align-self:center;padding:4px 12px}
+article>details>summary>.addw{order:0;flex:none;align-self:center;padding:4px 10px;font-size:13px;white-space:nowrap;background:var(--bg);color:var(--mu)}
 details:not([open])>summary>.pics>.ph:nth-child(n+2){display:none}
 details[open]>summary>.pics:not(:empty){order:4;flex-basis:100%;flex-wrap:wrap;gap:4px}
 article>details>summary>h2{margin-bottom:4px}
@@ -68,7 +68,7 @@ article>details>summary>h2{margin-bottom:4px}
 </head>
 <body>
 <main>
-<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-05</small></h1>
+<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-06</small></h1>
 <div class="bar" style="margin-bottom:8px"><button id="t1" class="p">比價紀錄</button><button id="t2">購物清單</button></div>
 <div id="shop" hidden><label>選擇清單<select id="trip"><option value="">尚無清單</option></select></label>
 <div class="bar"><input id="nt" placeholder="新清單名稱，例：2027年4月" aria-label="新清單名稱"><button id="ntb">建立清單</button></div>
@@ -168,7 +168,7 @@ function render(){
     aw.title='加入購物清單';aw.setAttribute('aria-label','加入購物清單');
     ap.onclick=()=>{phTarget=g[0].id;$('addph').click()};
     aw.onclick=()=>addWish(m);
-    aw.className='addw p';
+    aw.className='addw';
     a.append(strip,aw,ap);
     g.forEach(d=>{
       const row=el('div','row'),info=el('div','in'),ac=el('div','ac');

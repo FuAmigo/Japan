@@ -66,7 +66,7 @@ article>details>summary>h2{margin-bottom:4px}
 </head>
 <body>
 <main>
-<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-10</small></h1>
+<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-14</small></h1>
 <div class="bar" style="margin-bottom:8px"><button id="t1" class="p">比價紀錄</button><button id="t2">購物清單</button></div>
 <div id="shop" hidden><label>選擇清單<select id="trip"><option value="">尚無清單</option></select></label>
 <div class="bar"><input id="nt" placeholder="新清單名稱，例：2027年4月" aria-label="新清單名稱"><button id="ntb">建立清單</button></div>
@@ -75,6 +75,8 @@ article>details>summary>h2{margin-bottom:4px}
 <div id="main">
 <div class="bar"><input id="q" placeholder="搜尋商品或店家" aria-label="搜尋"><button class="p" id="add" disabled>新增紀錄</button></div>
 <button id="merge">合併商品名稱</button>
+<button id="merge2">合併店家名稱</button>
+<select id="sf" aria-label="選店家" style="margin-top:8px"><option value="">全部店家</option></select>
 <button id="retry" class="p" hidden>重新上傳</button>
 <div id="st">載入中…</div>
 <div id="list"></div>
@@ -85,17 +87,18 @@ article>details>summary>h2{margin-bottom:4px}
 
 <dialog id="conf"><h2>⚠️ 確定要刪除？</h2><p id="cmsg"></p>
 <div class="ft"><button id="cno">取消</button><button class="p" id="cyes">刪除</button></div></dialog>
-<dialog id="mg"><h2>合併商品名稱</h2>
+<dialog id="mg"><h2 id="mtitle"></h2>
 <div id="sim"></div>
 <input id="mq" placeholder="搜尋名稱" aria-label="搜尋名稱">
 <div id="mlist" style="max-height:35vh;overflow:auto"></div>
-<label>合併後的名稱<input id="target" list="names"></label>
+<label>合併後的名稱<input id="target" list="mnames"></label><datalist id="mnames"></datalist>
 <div id="mmsg" class="low" role="alert"></div>
 <div class="ft"><button id="mno">關閉</button><button class="p" id="myes">合併</button></div></dialog>
 <dialog id="pick"><h2>加到哪一個清單？</h2><div id="plist"></div><div class="ft"><button id="pno">取消</button></div></dialog>
 <dialog id="dlg">
 <label>商品名稱（同名會自動比價）<input id="name" list="names"></label><datalist id="names"></datalist>
-<label>哪裡購入<input id="store" placeholder="例：唐吉訶德 新宿店"></label>
+<div class="r2"><label>哪裡購入<input id="store" placeholder="例：唐吉訶德"></label>
+<label>分店<input id="branch" placeholder="例：新宿店"></label></div>
 <div class="r2">
 <label>幣別<select id="cur"><option value="JPY">日幣</option><option value="TWD">台幣</option></select></label>
 <label>輸入的價格是<select id="kind"><option value="inc">含稅價（會扣掉稅）</option><option value="ex">免稅價（舊制實付）</option></select></label>
@@ -153,12 +156,17 @@ function render(){
   const day=d=>String(d.date||'').replace(/\//g,'-');
   const newest=(a,b)=>day(b).localeCompare(day(a))||b.at-a.at;
   [...groups.values()].forEach(g=>g.sort(newest));
+  // 店家選單
+  const sf=$('sf'),store=sf.value,stores=[...new Set(items.map(d=>String(d.store).trim()))].sort((a,b)=>a.localeCompare(b,'zh-Hant'));
+  sf.textContent='';sf.append(new Option('全部店家',''));
+  stores.forEach(n=>sf.append(new Option(n,n)));sf.value=stores.includes(store)?store:'';
+  if(sf.value){renderStore(groups,sf.value,q,newest);return}
   [...groups.values()].sort((a,b)=>newest(a[0],b[0])).forEach(g=>{
     $('names').append(new Option(g[0].name));
     if(q&&!g.some(d=>(d.name+' '+d.store).toLowerCase().includes(q)))return;
     g.forEach(d=>d.v=calc(d));
         const a=el('article'),m=g.reduce((x,y)=>y.v.unit<x.v.unit?y:x),tag=el('div','tag');
-    tag.append(el('div',null,'最低購入價（免稅後，每一個）'),el('b',null,nt(m.v.unit)),el('span',null,yen(m.v.jpy/(+m.qty||1))+'｜'+m.store));
+    tag.append(el('div',null,'最低購入價（免稅後，每一個）'),el('b',null,nt(m.v.unit)),el('span',null,yen(m.v.jpy/(+m.qty||1))+'｜'+[m.store,m.branch].filter(Boolean).join(' ')));
     a.append(el('h2',null,m.name),tag);
     const pics=[...new Set(g.flatMap(photosOf))],strip=el('div','pics');
     pics.forEach(u=>{const b=el('button','ph'),im=el('img');im.src=u;im.alt=m.name;im.loading='lazy';b.append(im);b.style.marginRight='6px';b.onclick=()=>showPhoto(u,g.map(d=>d.id));strip.append(b)});
@@ -173,7 +181,8 @@ function render(){
     g.forEach(d=>{
       const row=el('div','row'),info=el('div','in'),ac=el('div','ac');
       const diff=d.v.unit-m.v.unit;
-      info.append(el('div',null,d.store),
+      const who=el('div',null,[d.store,d.branch].filter(Boolean).join(' '));
+      info.append(who,
         el('div',null,'日幣 '+yen(d.v.jpy)+'　台幣 '+nt(d.v.twd)),
         el('small',null,(d.kind==='ex'?'免稅原價 ':'含稅原價 ')+(d.cur==='TWD'?nt(d.price):yen(d.price))+'，折扣 '+(+d.off||0)+'%'+(+d.cut?'，再折 '+d.cut:'')),
         d.cur==='TWD'?'':el('small',null,'新制結帳需先付 '+yen(d.v.inc)),
@@ -197,6 +206,28 @@ function render(){
   $('st').textContent=!items.length?'還沒有紀錄。按「新增紀錄」記下第一件商品。':list.children.length?'共 '+items.length+' 筆紀錄':'找不到符合的商品。';
 }
 $('q').oninput=()=>col&&render();
+$('sf').onchange=()=>col&&render();
+// 只列出在這家店買過的東西，最近購買的在前
+function renderStore(groups,store,q,newest){
+  const list=$('list'),rows=[];
+  groups.forEach(g=>{
+    g.forEach(d=>d.v=calc(d));
+    const min=Math.min(...g.map(d=>d.v.unit)),pic=g.flatMap(photosOf)[0];
+    g.filter(d=>String(d.store).trim()===store&&String(d.name).toLowerCase().includes(q)).forEach(d=>rows.push({d,min,pic}));
+  });
+  rows.sort((a,b)=>newest(a.d,b.d));
+  const box=el('article');box.append(el('h2',null,store));
+  rows.forEach(({d,min,pic})=>{
+    const row=el('div','row'),info=el('div','in'),diff=Math.round(d.v.unit-min);
+    if(pic){const b=el('button','ph'),im=el('img');im.src=pic;im.alt=d.name;im.loading='lazy';b.append(im);b.onclick=()=>{$('big').querySelector('img').src=pic;$('pdel').hidden=true;$('big').showModal()};row.append(b)}
+    info.append(el('b',null,d.name),el('div',null,'日幣 '+yen(d.v.jpy)+'　台幣 '+nt(d.v.twd)),
+      el('small',null,[d.branch,(+d.qty||1)+' 入',d.date,d.note].filter(Boolean).join('　')),
+      diff>0?el('small',null,'每個比最低價貴 '+nt(diff)):el('div','low','最低價'));
+    row.append(info);box.append(row);
+  });
+  if(rows.length)list.append(box);
+  $('st').textContent=rows.length?store+' 共 '+rows.length+' 筆':'找不到符合的商品。';
+}
 
 function open(d){
   editing=d||null;photo=d?d.photo||'':'';
@@ -207,7 +238,7 @@ function open(d){
   $('kind').value=d&&d.kind?d.kind:'inc';
   $('tax').value=d&&d.tax!==''&&d.tax!=null?d.tax:10;
   $('qty').value=d&&d.qty||1;$('date').value=d?String(d.date||'').replace(/\//g,'-'):new Date().toLocaleDateString('sv');
-  $('rinfo').textContent='';$('note').value=d&&d.note||'';
+  $('rinfo').textContent='';$('note').value=d&&d.note||'';$('branch').value=d&&d.branch||'';
   $('file').value='';$('msg').textContent='';preview();$('dlg').showModal();
   if(!d)fetchRate();
 }
@@ -256,7 +287,7 @@ function showPhoto(u,ids){
   $('big').showModal();
 }
 $('save').onclick=async()=>{
-  const d={name:$('name').value.trim(),store:$('store').value.trim(),...form(),qty:+$('qty').value||1,date:$('date').value,note:$('note').value.trim(),photo,at:Date.now()};
+  const d={name:$('name').value.trim(),store:$('store').value.trim(),...form(),qty:+$('qty').value||1,date:$('date').value,note:$('note').value.trim(),branch:$('branch').value.trim(),photo,at:Date.now()};
   if(!d.name||!d.store||!(d.price>0)||!(d.rate>0)||d.off<0||d.off>=100||d.cut<0||!(calc(d).jpy>0)){$('msg').textContent='請填商品名稱、購入地點、價格和匯率；折扣需在 0–99 之間。';return}
   if(working)return;
   const id=editing?editing.id:crypto.randomUUID();
@@ -435,9 +466,9 @@ $('wnb').onclick=async()=>{
   $('wn').value='';$('wnb').disabled=false;drawWish(true);
 };
 
-const picked=new Set();let sure=false;
+const picked=new Set();let sure=false,F='name';   // F：目前合併的是商品(name)還是店家(store)
 const norm=n=>String(n).normalize('NFKC').toLowerCase().replace(/[\s()・\-_\/]/g,'');
-const counts=()=>{const m=new Map();items.forEach(d=>{const n=String(d.name).trim();m.set(n,(m.get(n)||0)+1)});return m};
+const counts=()=>{const m=new Map();items.forEach(d=>{const n=String(d[F]).trim();m.set(n,(m.get(n)||0)+1)});return m};
 const unsure=()=>{sure=false;$('myes').textContent='合併';$('mmsg').textContent=''};
 function drawNames(){
   const q=norm($('mq').value),list=$('mlist');list.textContent='';
@@ -453,16 +484,19 @@ function drawSimilar(){
   const pairs=[];
   ns.forEach((a,i)=>ns.slice(i+1).forEach(b=>{
     const x=norm(a),y=norm(b),[s,l]=x.length<y.length?[x,y]:[y,x];
-    if(x===y||(s.length>=3&&l.includes(s)))pairs.push([a,b]);
+    if(x===y||(s.length>=(F==='store'?2:3)&&l.includes(s)))pairs.push([a,b]);
   }));
-  if(pairs.length)box.append(el('small',null,'可能是同一商品（點選後請確認）：'));
+  if(pairs.length)box.append(el('small',null,F==='store'?'可能是同一店家（分店請勿合併）：':'可能是同一商品（點選後請確認）：'));
   pairs.slice(0,15).forEach(([a,b])=>{
     const btn=el('button',null,a+' ＋ '+b);
     btn.onclick=()=>{picked.clear();picked.add(a);picked.add(b);$('target').value=a;$('mq').value='';unsure();drawNames()};
     box.append(btn);
   });
 }
-$('merge').onclick=()=>{if(!col)return;picked.clear();$('mq').value=$('target').value='';unsure();drawSimilar();drawNames();$('mg').showModal()};
+const openMerge=f=>{if(!col)return;F=f;picked.clear();
+  $('mtitle').textContent=f==='store'?'合併店家名稱':'合併商品名稱';
+  $('mnames').textContent='';[...counts().keys()].forEach(n=>$('mnames').append(new Option(n)));$('mq').value=$('target').value='';unsure();drawSimilar();drawNames();$('mg').showModal()};
+$('merge').onclick=()=>openMerge('name');$('merge2').onclick=()=>openMerge('store');
 $('mq').oninput=drawNames;$('target').oninput=unsure;
 $('mno').onclick=()=>$('mg').close();
 $('myes').onclick=async()=>{
@@ -472,10 +506,10 @@ $('myes').onclick=async()=>{
   let done=0;
   try{
     await api();
-    const todo=items.filter(d=>picked.has(String(d.name).trim())&&d.name!==to);
+    const todo=items.filter(d=>picked.has(String(d[F]).trim())&&d[F]!==to);
     if(!sure){sure=true;$('mmsg').textContent='將把 '+todo.length+' 筆改名為「'+to+'」，確定請再按一次。';$('myes').textContent='確定合併'}
     else{
-      for(const d of todo){$('mmsg').textContent='合併中 '+(done+1)+' / '+todo.length;await col.doc(d.id).set({...d,name:to});done++}
+      for(const d of todo){$('mmsg').textContent='合併中 '+(done+1)+' / '+todo.length;await col.doc(d.id).set({...d,[F]:to});done++}
       picked.clear();$('target').value='';unsure();drawSimilar();drawNames();
       $('mmsg').textContent='已合併 '+done+' 筆。';
     }

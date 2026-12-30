@@ -67,12 +67,12 @@ summary>.pics.many>.ph{width:56px;height:56px;margin:0!important}
 summary>.tag>b{display:inline-block;font-size:26px}
 .tag .free{font-size:13px}
 .hist summary{color:var(--mu);font-size:13px}.hist>summary::after{display:none!important}
-.tag .tw{font-size:15px;margin-left:2px}
+.tag .tw{font-size:15px;margin-left:2px;font-weight:700}
 </style>
 </head>
 <body>
 <main>
-<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-16</small></h1>
+<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-17</small></h1>
 <div class="bar" style="margin-bottom:8px"><button id="t1" class="p">比價紀錄</button><button id="t2">購物清單</button></div>
 <div id="shop" hidden><label>選擇清單<select id="trip"><option value="">尚無清單</option></select></label>
 <div class="bar"><input id="nt" placeholder="新清單名稱，例：2027年4月" aria-label="新清單名稱"><button id="ntb">建立清單</button></div>
@@ -110,7 +110,7 @@ summary>.tag>b{display:inline-block;font-size:26px}
 <div class="r2">
 <label>幣別<select id="cur"><option value="JPY">日幣</option><option value="TWD">台幣</option></select></label>
 <label>輸入的價格是<select id="kind"><option value="inc">含稅價（會扣掉稅）</option><option value="ex">免稅價（舊制實付）</option></select></label>
-<label>消費稅<select id="tax"><option value="10">10%（一般商品）</option><option value="8">8%（食品飲料）</option><option value="0">不退稅／台灣購買</option></select></label>
+<label>消費稅<select id="tax"><option value="10">10%（一般商品）</option><option value="8">8%（食品飲料）</option><option value="0">不退稅（超商、未達門檻、台灣購買）</option></select></label>
 <label>價格<input id="price" type="number" min="0" step="any" inputmode="decimal"></label>
 <label>折扣（% OFF）<input id="off" type="number" min="0" max="100" step="any" placeholder="例：5"></label>
 <label>折扣金額（依 % 自動算）<input id="offamt" readonly></label>
@@ -134,7 +134,8 @@ let col=null,items=[],editing=null,photo='',working=false;
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const yen=n=>'¥'+Math.round(n).toLocaleString(),nt=n=>'NT$'+Math.round(n).toLocaleString();
 function calc(d){
-  const tax=d.tax===''||d.tax==null?10:+d.tax;
+  const conv=d.kind!=='ex'&&d.store&&catOf(String(d.store).trim())==='便利商店';  // 超商：不退稅
+  const tax=conv?0:d.tax===''||d.tax==null?10:+d.tax;
   const after=d.price*(1-(+d.off||0)/100)-(+d.cut||0);   // 先折扣
   const f=d.kind==='ex'?after:after/(1+tax/100);          // 再扣稅
   const inc=f*(1+tax/100);
@@ -143,11 +144,12 @@ function calc(d){
 }
 const form=()=>({cur:$('cur').value,kind:$('kind').value,tax:+$('tax').value,price:+$('price').value,off:+$('off').value||0,cut:+$('cut').value||0,rate:+$('rate').value});
 function preview(){
-  const d=form(),v=d.price>0&&d.rate>0?calc(d):null;
+  const d={...form(),store:$('store').value},v=d.price>0&&d.rate>0?calc(d):null;
   const a=d.price*d.off/100;$('offamt').value=a>0?(d.cur==='TWD'?nt(a):yen(a)):'';
   $('jpy').value=v?yen(v.jpy):'';$('twd').value=v?nt(v.twd):'';
 }
 ['price','off','cut','rate','kind','tax'].forEach(i=>$(i).oninput=preview);
+$('store').oninput=preview;
 $('cur').oninput=()=>{const t=$('cur').value==='TWD';$('tax').value=t?0:10;$('kind').value=t?'ex':'inc';preview()};
 
 const opened=new Set();
@@ -186,7 +188,7 @@ function render(){
     const n=+m.qty||1,inc=m.v.inc/n;
     tag.append(el('div',null,'最低價（每一個，含稅）｜'+[m.store,m.branch].filter(Boolean).join(' ')),
       el('b',null,yen(inc)),el('span','tw',nt(inc*m.rate)),
-      el('div','free','退稅後 '+yen(m.v.jpy/n)+'／'+nt(m.v.unit)));
+      el('div','free',m.v.inc>m.v.jpy+.5?'退稅後 '+yen(m.v.jpy/n)+'／'+nt(m.v.unit):'不退稅（實付價）'));
     a.append(el('h2',null,m.name),tag);
     const pics=[...new Set(g.flatMap(photosOf))],strip=el('div','pics');
     pics.forEach(u=>{const b=el('button','ph'),im=el('img');im.src=u;im.alt=m.name;im.loading='lazy';b.append(im);b.style.marginRight='6px';b.onclick=()=>showPhoto(u,g.map(d=>d.id));strip.append(b)});
@@ -204,13 +206,18 @@ function render(){
       info.append(who,
         el('div',null,'日幣 '+yen(d.v.jpy)+'　台幣 '+nt(d.v.twd)),
         el('small',null,(d.kind==='ex'?'免稅原價 ':'含稅原價 ')+(d.cur==='TWD'?nt(d.price):yen(d.price))+'，折扣 '+(+d.off||0)+'%'+(+d.cut?'，再折 '+d.cut:'')),
-        d.cur==='TWD'?'':el('small',null,'新制結帳需先付 '+yen(d.v.inc)),
+        d.cur==='TWD'?'':el('small',null,d.v.inc>d.v.jpy+.5?'新制結帳需先付 '+yen(d.v.inc)+'（可退稅）':'不退稅（實付價）'),
         Math.round(diff)>0?el('small',null,'每個比最低價貴 '+nt(diff)):el('div','low','最低價'));
       const e=el('button',null,'編輯'),x=el('button',null,'刪除');
       e.onclick=()=>open(d);
       x.onclick=()=>askDelete(d);
       if((+d.qty||1)>1||d.date||d.note)info.append(el('small',null,[(+d.qty||1)+' 入',d.date,d.note].filter(Boolean).join('　')));
-      ac.append(e,x);info.append(ac);row.append(info);a.append(row);
+      ac.append(e,x);
+      if(d.cur!=='TWD'&&d.kind!=='ex'&&d.v.inc>d.v.jpy+.5){
+        const nr=el('button',null,'改為不退稅');
+        nr.onclick=()=>{const {id,v,...r}=d;upload(id,{...r,tax:0})};
+        ac.append(nr);
+      }info.append(ac);row.append(info);a.append(row);
     });
     const more=el('button',null,'＋ 再記一筆');
     more.onclick=()=>{
@@ -268,7 +275,7 @@ function renderStore(groups,value,q,newest){
     if(pic){const b=el('button','ph'),im=el('img');im.src=pic;im.alt=best.name;im.loading='lazy';b.append(im);b.onclick=()=>{$('big').querySelector('img').src=pic;$('pdel').hidden=true;$('big').showModal()};row.append(b)}
     const price=d=>'含稅 '+yen(d.v.inc/(+d.qty||1))+'／'+nt(d.v.inc*d.rate/(+d.qty||1));
     info.append(el('b',null,best.name),el('div',null,price(best)),
-      diff>0?el('small',null,'退稅後每個比最低價貴 '+nt(diff)):el('div','low','最低價'));
+      diff>0?el('small',null,'實付每個比最低價貴 '+nt(diff)):el('div','low','最低價'));
     const hist=el('details','hist'),key='s'+value+best.name;
     hist.append(el('summary',null,'購買紀錄 '+mine.length+' 筆 ▾'));
     mine.forEach(d=>hist.append(el('small',null,[d.date,cat?d.store:'',d.branch,price(d),(+d.qty||1)+' 入',d.note].filter(Boolean).join('　'))));
@@ -466,7 +473,7 @@ function drawWish(force){
     const a=el('article');
     const {low,free,pic}=info(w),box=el('div','price'),txt=el('div');
     if(pic){const b=el('button','ph'),im=el('img');im.src=pic;im.alt=w.name;im.loading='lazy';b.append(im);b.onclick=()=>{$('big').querySelector('img').src=pic;$('pdel').hidden=true;$('big').showModal()};box.append(b)}
-    if(low)txt.append(el('small',null,'最低含稅價（每個）'),el('b',null,yen(low.inc)),el('small',null,low.d.store+'｜退稅後約 '+yen(free)));
+    if(low)txt.append(el('small',null,'最低含稅價（每個）'),el('b',null,yen(low.inc)),el('small',null,low.d.store+(free<low.inc-.5?'｜退稅後約 '+yen(free):'｜不退稅')));
     else txt.append(el('small',null,'尚無比價紀錄'+(+w.jpy?'，加入時的免稅價 '+yen(w.jpy):'')));
     box.append(txt);a.append(el('h2',null,(w.done?'✅ ':'')+w.name),box);
     [['name','商品名稱','text'],['store','店家','text'],['qty','數量','number'],['note','備註','text']].forEach(([k,label,type])=>{

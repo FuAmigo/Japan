@@ -40,11 +40,17 @@ label{display:block;font-size:13px;color:var(--mu);margin-top:8px}
 <body>
 <main>
 <h1>日本購物比價本</h1>
+<div class="bar" style="margin-bottom:8px"><button id="t1" class="p">比價紀錄</button><button id="t2">購物清單</button></div>
+<div id="shop" hidden><label>清單名稱<input id="trip" value="2027年1月"></label><p id="sum" class="low"></p><div id="wl"></div></div>
+<div id="main">
 <div class="bar"><input id="q" placeholder="搜尋商品或店家" aria-label="搜尋"><button class="p" id="add" disabled>新增紀錄</button></div>
 <button id="merge">合併商品名稱</button>
+<button id="retry" class="p" hidden>重新上傳</button>
 <div id="st">載入中…</div>
 <div id="list"></div>
 <label>匯入舊網站照片檔<input id="imp" type="file" accept=".json"></label>
+</div>
+<input id="addph" type="file" accept="image/*" multiple hidden>
 </main>
 
 <dialog id="conf"><h2>⚠️ 確定要刪除？</h2><p id="cmsg"></p>
@@ -73,11 +79,11 @@ label{display:block;font-size:13px;color:var(--mu);margin-top:8px}
 <label>入數（一組幾個）<input id="qty" type="number" min="1" step="1"></label>
 <label>購買日期<input id="date" type="date"></label>
 <label>備註<input id="note"></label>
-<label>商品照片（同商品傳一張就好）<input id="file" type="file" accept="image/*"></label>
+<label>商品照片（同商品傳一張就好）<input id="file" type="file" accept="image/*" multiple></label>
 <div id="msg" class="low" role="alert"></div>
 <div class="ft"><button id="cancel">取消</button><button class="p" id="save">儲存</button></div>
 </dialog>
-<dialog id="big"><img alt="商品照片"><div class="ft"><button>關閉</button></div></dialog>
+<dialog id="big"><img alt="商品照片"><div class="ft"><button id="pdel">刪除照片</button><button id="bclose">關閉</button></div></dialog>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -115,12 +121,12 @@ function render(){
         const a=el('article'),m=g.reduce((x,y)=>y.v.unit<x.v.unit?y:x),tag=el('div','tag');
     tag.append(el('div',null,'最低購入價（免稅後，每一個）'),el('b',null,nt(m.v.unit)),el('span',null,yen(m.v.jpy/(+m.qty||1))+'｜'+m.store));
     a.append(el('h2',null,m.name),tag);
-    const pic=g.filter(d=>/^(data:image\/|https:\/\/drive\.google\.com\/)/.test(d.photo)).sort((x,y)=>y.at-x.at)[0];
-    if(pic){
-      const b=el('button','ph'),im=el('img');im.src=pic.photo;im.alt=m.name;im.loading='lazy';b.append(im);
-      b.onclick=()=>{$('big').querySelector('img').src=pic.photo;$('big').showModal()};
-      a.append(b);
-    }
+    const pics=[...new Set(g.flatMap(photosOf))],strip=el('div');
+    pics.forEach(u=>{const b=el('button','ph'),im=el('img');im.src=u;im.alt=m.name;im.loading='lazy';b.append(im);b.style.marginRight='6px';b.onclick=()=>showPhoto(u,g.map(d=>d.id));strip.append(b)});
+    const ap=el('button',null,'＋ 加照片'),aw=el('button',null,'🛒 加入購物清單');
+    ap.onclick=()=>{phTarget=g[0].id;$('addph').click()};
+    aw.onclick=()=>addWish(m);
+    a.append(strip,ap,' ',aw);
     g.forEach(d=>{
       const row=el('div','row'),info=el('div','in'),ac=el('div','ac');
       const diff=d.v.unit-m.v.unit;
@@ -141,7 +147,6 @@ function render(){
       $('name').value=m.name;$('qty').value=m.qty||1;
       $('cur').value=m.cur;$('kind').value=m.cur==='TWD'?'ex':'inc';
       $('tax').value=m.tax!==''&&m.tax!=null?m.tax:10;
-      photo=pic?pic.photo:'';  // 沿用同一張照片，不用重傳
     };
     a.append(more);
     list.append(a);
@@ -165,46 +170,82 @@ function open(d){
 }
 $('add').onclick=()=>open();
 $('cancel').onclick=()=>$('dlg').close();
-$('big').querySelector('button').onclick=()=>$('big').close();
+$('bclose').onclick=()=>$('big').close();
 
+async function shrink(f){
+  const url=URL.createObjectURL(f),im=new Image();im.src=url;await im.decode();
+  let size=900,q=.75,out;
+  do{
+    const s=Math.min(1,size/Math.max(im.width,im.height)),c=document.createElement('canvas');
+    c.width=im.width*s;c.height=im.height*s;
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    out=c.toDataURL('image/jpeg',q);size*=.85;q=Math.max(.45,q-.05);
+  }while(out.length>400000&&size>150);
+  URL.revokeObjectURL(url);return out;
+}
+async function shrinkAll(input){
+  const out=[];
+  for(const f of input.files)out.push(await shrink(f));
+  input.value='';return out;
+}
 $('file').onchange=async()=>{
-  const f=$('file').files[0];if(!f)return;
   working=true;$('save').disabled=true;
   try{
-    const url=URL.createObjectURL(f),im=new Image();im.src=url;await im.decode();
-    let size=1200,q=.8,out;
-    do{
-      const s=Math.min(1,size/Math.max(im.width,im.height)),c=document.createElement('canvas');
-      c.width=im.width*s;c.height=im.height*s;
-      c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-      out=c.toDataURL('image/jpeg',q);size*=.85;q=Math.max(.45,q-.05);
-    }while(out.length>400000&&size>150);
-    photo=out;URL.revokeObjectURL(url);$('msg').textContent='';
-  }catch(e){$('msg').textContent='這張照片讀不了，請改用 JPG 或 PNG。'}
+    const add=await shrinkAll($('file'));
+    photo=[photo,...add].filter(Boolean).join('\n');$('msg').textContent='已加入 '+add.length+' 張照片，按儲存上傳。';
+  }catch(e){$('msg').textContent='照片讀不了，請改用 JPG 或 PNG。'}
   working=false;$('save').disabled=false;
 };
-
+const photosOf=d=>String(d.photo||'').split('\n').filter(u=>/^(data:image\/|https:\/\/drive\.google\.com\/)/.test(u));
+const record=id=>{const {id:_,v,...r}=items.find(x=>x.id===id);return r};
+let phTarget='';
+$('addph').onchange=async()=>{
+  try{
+    const add=await shrinkAll($('addph')),r=record(phTarget);
+    upload(phTarget,{...r,photo:[r.photo,...add].filter(Boolean).join('\n')});
+  }catch(e){$('st').textContent='照片讀不了，請改用 JPG 或 PNG。'}
+};
+function showPhoto(u,ids){
+  $('big').querySelector('img').src=u;
+  $('pdel').onclick=()=>{$('big').close();ask('確定刪除這張照片？',()=>{
+    ids.forEach(id=>{const r=record(id),p=photosOf(r);if(p.includes(u))upload(id,{...r,photo:p.filter(x=>x!==u).join('\n')})});
+  })};
+  $('big').showModal();
+}
 $('save').onclick=async()=>{
   const d={name:$('name').value.trim(),store:$('store').value.trim(),...form(),qty:+$('qty').value||1,date:$('date').value,note:$('note').value.trim(),photo,at:Date.now()};
   if(!d.name||!d.store||!(d.price>0)||!(d.rate>0)||d.off<0||d.off>=100||d.cut<0||!(calc(d).jpy>0)){$('msg').textContent='請填商品名稱、購入地點、價格和匯率；折扣需在 0–99 之間。';return}
   if(working)return;
-  $('save').disabled=true;
-  try{
-    await (editing?col.doc(editing.id):col.doc(crypto.randomUUID())).set(d);
-    $('dlg').close();
-  }catch(e){$('msg').textContent='儲存失敗，請檢查網路後再試一次。'}
-  $('save').disabled=false;
+  const id=editing?editing.id:crypto.randomUUID();
+  $('dlg').close();
+  upload(id,d);
 };
 
 // 貼上 Apps Script 的網頁應用程式網址（結尾是 /exec）
 const API='https://script.google.com/macros/s/AKfycbwdLUqymZnzs3WYg-NrPikYQVI23VS3zG0exDiIRNJ8SLgStaxo7acOIl3rkvcXFlNV/exec';
-let last='';
+let last='',server=[];
+const pending=new Map(),failed=new Map();   // 背景儲存中／儲存失敗的紀錄
+function apply(){
+  const over=new Map([...failed,...pending]);
+  const next=server.filter(x=>!over.has(x.id)).concat([...over.values()]);
+  const t=JSON.stringify(next)+pending.size+failed.size;
+  if(t===last)return;
+  last=t;items=next;render();
+  $('retry').hidden=!failed.size;$('retry').textContent='重新上傳 '+failed.size+' 筆';
+  if(pending.size||failed.size)$('st').textContent=(pending.size?'背景儲存中 '+pending.size+' 筆…（請先不要關閉網頁）':'')+(failed.size?' 有 '+failed.size+' 筆儲存失敗':'');
+}
+async function upload(id,d){
+  failed.delete(id);pending.set(id,{...d,id});apply();
+  try{await col.doc(id).set(d)}catch(e){failed.set(id,{...d,id})}
+  pending.delete(id);apply();
+}
+window.addEventListener('beforeunload',e=>{if(pending.size||failed.size){e.preventDefault();e.returnValue=''}});
 async function api(body){
   const r=await fetch(API,body?{method:'POST',body:JSON.stringify(body)}:undefined);
   const j=await r.json();
   if(!j.ok)throw new Error(j.error);
-  const t=JSON.stringify(j.items);
-  if(t!==last){last=t;items=j.items;render()}
+  server=j.items;apply();
+  if(j.wish){wishes=j.wish;drawWish()}else $('sum').textContent='購物清單需要部署新版 Apps Script。';
   $('add').disabled=false;
 }
 $('imp').onchange=async()=>{
@@ -242,18 +283,49 @@ async function fetchRate(){
   }catch(e){$('rinfo').textContent='抓不到匯率，請手動輸入。'}
 }
 $('date').onchange=fetchRate;
-let delId='';
-function askDelete(d){
-  delId=d.id;
-  $('cmsg').textContent='「'+d.name+'」（'+d.store+'）刪除後，網站上就看不到這筆紀錄。';
-  $('conf').showModal();
-}
+let todoFn=null,wishes=[],wlast='';
+function ask(msg,fn){todoFn=fn;$('cmsg').textContent=msg;$('conf').showModal()}
+function askDelete(d){ask('「'+d.name+'」（'+d.store+'）刪除後，網站上就看不到這筆紀錄。',()=>col.doc(d.id).delete())}
 $('cno').onclick=()=>$('conf').close();
 $('cyes').onclick=async()=>{
   $('cyes').disabled=true;
-  try{await col.doc(delId).delete()}catch(e){$('st').textContent='刪除失敗，請稍後再試。'}
+  try{await todoFn()}catch(e){$('st').textContent='刪除失敗，請稍後再試。'}
   $('cyes').disabled=false;$('conf').close();
 };
+function tab(shop){
+  $('shop').hidden=!shop;$('main').hidden=shop;
+  $('t1').className=shop?'':'p';$('t2').className=shop?'p':'';
+}
+$('t1').onclick=()=>tab(false);$('t2').onclick=()=>{tab(true);drawWish(true)};
+const wishSave=w=>api({action:'wishSave',id:w.id,d:w}).catch(()=>$('sum').textContent='清單儲存失敗，請確認已部署新版 Apps Script。');
+async function addWish(m){
+  const trip=$('trip').value.trim();
+  if(wishes.some(w=>w.trip===trip&&w.name===m.name)){$('st').textContent='「'+m.name+'」已經在清單裡';return}
+  $('st').textContent='加入清單中…';tab(true);
+  $('sum').textContent='加入「'+m.name+'」中…';
+  await wishSave({id:crypto.randomUUID(),trip,name:m.name,store:m.store,jpy:Math.round(m.v.jpy/(+m.qty||1)),qty:1,note:'',done:''});
+}
+function drawWish(force){
+  const trip=$('trip').value.trim(),mine=wishes.filter(w=>String(w.trip)===trip),t=JSON.stringify(mine);
+  $('t2').textContent='購物清單 '+mine.length;
+  if(!force&&(t===wlast||$('wl').contains(document.activeElement)))return;
+  wlast=t;$('wl').textContent='';
+  $('sum').textContent=mine.length?'預估合計 ¥'+mine.reduce((s,w)=>s+w.jpy*w.qty,0).toLocaleString():'清單是空的。到「比價紀錄」按「加入購物清單」。';
+  mine.forEach(w=>{
+    const a=el('article');
+    a.append(el('h2',null,w.name),el('div',null,'參考價（免稅後，每個）'+yen(w.jpy)));
+    [['store','店家','text'],['qty','數量','number'],['note','備註','text']].forEach(([k,label,type])=>{
+      const l=el('label',null,label),i=el('input');i.type=type;i.value=w[k];
+      i.onchange=()=>{w[k]=i.value;i.blur();wishSave(w)};l.append(i);a.append(l);
+    });
+    const l=el('label'),c=el('input'),x=el('button',null,'從清單移除');
+    c.type='checkbox';c.style.width='auto';c.checked=!!w.done;c.onchange=()=>{w.done=c.checked?'是':'';c.blur();wishSave(w)};
+    l.append(c,' 已購買');
+    x.onclick=()=>ask('從購物清單移除「'+w.name+'」？比價紀錄不會受影響。',()=>api({action:'wishDelete',id:w.id}));
+    a.append(l,x);$('wl').append(a);
+  });
+}
+$('trip').onchange=()=>drawWish(true);
 
 const picked=new Set();let sure=false;
 const norm=n=>String(n).normalize('NFKC').toLowerCase().replace(/[\s()・\-_\/]/g,'');
@@ -302,6 +374,7 @@ $('myes').onclick=async()=>{
   }catch(e){$('mmsg').textContent='已改 '+done+' 筆後失敗，請再按一次繼續。'}
   $('myes').disabled=$('mno').disabled=false;
 };
+$('retry').onclick=()=>[...failed].forEach(([id,d])=>{const {id:_,v,...rec}=d;upload(id,rec)});
 const load=()=>api().catch(()=>$('st').textContent='讀取失敗，請確認網路和 Apps Script 網址。');
 if(API.startsWith('https://')){
   col={doc:id=>({set:d=>api({action:'save',id,d}),delete:()=>api({action:'delete',id})})};

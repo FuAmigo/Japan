@@ -55,11 +55,12 @@ summary .tag,summary .price{margin-bottom:4px}
 </head>
 <body>
 <main>
-<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 1230</small></h1>
+<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-01</small></h1>
 <div class="bar" style="margin-bottom:8px"><button id="t1" class="p">比價紀錄</button><button id="t2">購物清單</button></div>
-<div id="shop" hidden><label>選擇清單<select id="trip"><option>2027年1月</option></select></label>
+<div id="shop" hidden><label>選擇清單<select id="trip"><option value="">尚無清單</option></select></label>
 <div class="bar"><input id="nt" placeholder="新清單名稱，例：2027年4月" aria-label="新清單名稱"><button id="ntb">建立清單</button></div>
-<div class="bar" style="margin-top:8px"><input id="wn" placeholder="商品名稱" list="names" aria-label="商品名稱"><button id="wnb" class="p">加入商品</button></div><p id="sum" class="low"></p><div id="wl"></div></div>
+<div class="bar" style="margin-top:8px"><input id="wn" placeholder="商品名稱" list="names" aria-label="商品名稱"><button id="wnb" class="p">加入商品</button></div><div class="bar" style="margin-top:8px"><button id="ren">清單改名</button><button id="dl" class="low">刪除整個清單</button></div>
+<p id="sum" class="low"></p><div id="wl"></div></div>
 <div id="main">
 <div class="bar"><input id="q" placeholder="搜尋商品或店家" aria-label="搜尋"><button class="p" id="add" disabled>新增紀錄</button></div>
 <button id="merge">合併商品名稱</button>
@@ -126,9 +127,9 @@ $('cur').oninput=()=>{const t=$('cur').value==='TWD';$('tax').value=t?0:10;$('ki
 
 const opened=new Set();
 // 前兩個區塊（標題與價格）永遠顯示，其餘點開才看
-function fold(a,key){
-  const d=el('details'),s=el('summary'),[x,y,...rest]=a.childNodes;
-  s.append(x,y);d.append(s,...rest);d.open=opened.has(key);
+function fold(a,key,n=2){
+  const d=el('details'),s=el('summary'),all=[...a.childNodes],rest=all.slice(n);
+  s.append(...all.slice(0,n));d.append(s,...rest);d.open=opened.has(key);
   d.ontoggle=()=>d.open?opened.add(key):opened.delete(key);
   a.append(d);return a;
 }
@@ -175,7 +176,7 @@ function render(){
       $('tax').value=m.tax!==''&&m.tax!=null?m.tax:10;
     };
     a.append(more);
-    list.append(fold(a,'r'+m.name));
+    list.append(fold(a,'r'+m.name,3));
   });
   $('st').textContent=!items.length?'還沒有紀錄。按「新增紀錄」記下第一件商品。':list.children.length?'共 '+items.length+' 筆紀錄':'找不到符合的商品。';
 }
@@ -326,6 +327,7 @@ $('t1').onclick=()=>tab(false);$('t2').onclick=()=>{tab(true);drawWish(true)};
 const wishSave=w=>api({action:'wishSave',id:w.id,d:w}).catch(()=>$('sum').textContent='清單儲存失敗，請確認已部署新版 Apps Script。');
 async function addWish(m){
   const trip=$('trip').value.trim();
+  if(!trip){tab(true);drawWish(true);$('nt').focus();return}
   if(wishes.some(w=>w.trip===trip&&w.name===m.name)){$('st').textContent='「'+m.name+'」已經在清單裡';return}
   $('st').textContent='加入清單中…';tab(true);
   $('sum').textContent='加入「'+m.name+'」中…';
@@ -333,8 +335,11 @@ async function addWish(m){
 }
 function drawWish(force){
   const sel=$('trip'),cur=sel.value;
-  const names=[...new Set(['2027年1月',...myTrips,...wishes.map(w=>String(w.trip))])];
-  if(sel.options.length!==names.length){sel.textContent='';names.forEach(n=>sel.append(new Option(n)));sel.value=cur}
+  const names=[...new Set([...myTrips,...wishes.map(w=>String(w.trip))])];
+  const opts=names.length?names:[''];
+  if(JSON.stringify([...sel.options].map(o=>o.value))!==JSON.stringify(opts)){
+    sel.textContent='';opts.forEach(n=>sel.append(new Option(n||'尚無清單',n)));sel.value=opts.includes(cur)?cur:opts[0];
+  }
   const trip=sel.value,mine=wishes.filter(w=>String(w.trip)===trip);
   // 依目前的比價紀錄，找出每個商品的最低含稅價與照片
   const info=w=>{
@@ -347,7 +352,7 @@ function drawWish(force){
   $('t2').textContent='購物清單 '+mine.length;
   if(!force&&(t===wlast||$('wl').contains(document.activeElement)))return;
   wlast=t;$('wl').textContent='';
-  $('sum').textContent=mine.length?'結帳預估（含稅）'+yen(mine.reduce((s,w)=>s+(info(w).low?info(w).low.inc:0)*w.qty,0))+'\n退稅後約 '+yen(mine.reduce((s,w)=>s+info(w).free*w.qty,0)):'清單是空的。到「比價紀錄」按「加入購物清單」。';
+  $('sum').textContent=mine.length?'結帳預估（含稅）'+yen(mine.reduce((s,w)=>s+(info(w).low?info(w).low.inc:0)*w.qty,0))+'\n退稅後約 '+yen(mine.reduce((s,w)=>s+info(w).free*w.qty,0)):trip?'清單是空的。到「比價紀錄」按「加入購物清單」。':'還沒有清單，請先輸入名稱並按「建立清單」。';
   mine.forEach(w=>{
     const a=el('article');
     const {low,free,pic}=info(w),box=el('div','price'),txt=el('div');
@@ -355,7 +360,7 @@ function drawWish(force){
     if(low)txt.append(el('small',null,'最低含稅價（每個）'),el('b',null,yen(low.inc)),el('small',null,low.d.store+'｜退稅後約 '+yen(free)));
     else txt.append(el('small',null,'尚無比價紀錄'+(+w.jpy?'，加入時的免稅價 '+yen(w.jpy):'')));
     box.append(txt);a.append(el('h2',null,(w.done?'✅ ':'')+w.name),box);
-    [['store','店家','text'],['qty','數量','number'],['note','備註','text']].forEach(([k,label,type])=>{
+    [['name','商品名稱','text'],['store','店家','text'],['qty','數量','number'],['note','備註','text']].forEach(([k,label,type])=>{
       const l=el('label',null,label),i=el('input');i.type=type;i.value=w[k];
       i.onchange=()=>{w[k]=i.value;i.blur();wishSave(w)};l.append(i);a.append(l);
     });
@@ -373,8 +378,29 @@ $('ntb').onclick=()=>{
   if(!myTrips.includes(n))myTrips.push(n);
   $('nt').value='';drawWish(true);$('trip').value=n;drawWish(true);
 };
+const listItems=()=>wishes.filter(w=>String(w.trip)===$('trip').value);
+const dropTrip=n=>{const i=myTrips.indexOf(n);if(i>=0)myTrips.splice(i,1)};
+$('ren').onclick=async()=>{
+  const from=$('trip').value,to=$('nt').value.trim();
+  if(!from){$('sum').textContent='目前沒有清單可以改名。';return}
+  if(!to){$('sum').textContent='請先在「新清單名稱」欄輸入新名字，再按清單改名。';return}
+  const list=listItems();$('ren').disabled=true;$('sum').textContent='改名中…';
+  myTrips.push(to);
+  for(const w of list)await wishSave({...w,trip:to});
+  if(!listItems().length)dropTrip(from);
+  $('nt').value='';drawWish(true);$('trip').value=to;drawWish(true);$('ren').disabled=false;
+};
+$('dl').onclick=()=>{
+  const n=$('trip').value,list=listItems();
+  if(!n)return;
+  ask('確定刪除清單「'+n+'」和裡面的 '+list.length+' 項商品？比價紀錄不受影響。',async()=>{
+    for(const w of list)await api({action:'wishDelete',id:w.id});
+    dropTrip(n);drawWish(true);
+  });
+};
 $('wnb').onclick=async()=>{
   const name=$('wn').value.trim(),trip=$('trip').value;if(!name)return;
+  if(!trip){$('sum').textContent='請先建立清單。';return}
   if(wishes.some(w=>String(w.trip)===trip&&w.name===name)){$('sum').textContent='「'+name+'」已經在清單裡';return}
   $('wnb').disabled=true;$('sum').textContent='加入中…';
   await wishSave({id:crypto.randomUUID(),trip,name,store:'',jpy:0,qty:1,note:'',done:''});

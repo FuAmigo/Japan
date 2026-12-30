@@ -51,11 +51,23 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
 summary::after{content:"看更多 ▾";display:block;text-align:right;color:var(--mu);font-size:13px}
 details[open]>summary::after{content:"收起 ▴"}
 summary .tag,summary .price{margin-bottom:4px}
+/* 照片與黃色價格牌並列 */
+article>details>summary{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+summary>h2,summary::after{flex-basis:100%}
+summary>.pics{order:1;flex:none;display:flex;align-items:center}
+summary>.pics:empty{display:none}
+summary>.pics~*,summary>.tag{order:2}
+summary>.tag{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
+summary::after{order:5}
+article>details>summary>.addw{order:3;flex-basis:100%}
+details:not([open])>summary>.pics>.ph:nth-child(n+2){display:none}
+details[open]>summary>.pics:not(:empty){order:4;flex-basis:100%;flex-wrap:wrap;gap:4px}
+article>details>summary>h2{margin-bottom:4px}
 </style>
 </head>
 <body>
 <main>
-<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-01</small></h1>
+<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-03</small></h1>
 <div class="bar" style="margin-bottom:8px"><button id="t1" class="p">比價紀錄</button><button id="t2">購物清單</button></div>
 <div id="shop" hidden><label>選擇清單<select id="trip"><option value="">尚無清單</option></select></label>
 <div class="bar"><input id="nt" placeholder="新清單名稱，例：2027年4月" aria-label="新清單名稱"><button id="ntb">建立清單</button></div>
@@ -148,12 +160,13 @@ function render(){
         const a=el('article'),m=g.reduce((x,y)=>y.v.unit<x.v.unit?y:x),tag=el('div','tag');
     tag.append(el('div',null,'最低購入價（免稅後，每一個）'),el('b',null,nt(m.v.unit)),el('span',null,yen(m.v.jpy/(+m.qty||1))+'｜'+m.store));
     a.append(el('h2',null,m.name),tag);
-    const pics=[...new Set(g.flatMap(photosOf))],strip=el('div');
+    const pics=[...new Set(g.flatMap(photosOf))],strip=el('div','pics');
     pics.forEach(u=>{const b=el('button','ph'),im=el('img');im.src=u;im.alt=m.name;im.loading='lazy';b.append(im);b.style.marginRight='6px';b.onclick=()=>showPhoto(u,g.map(d=>d.id));strip.append(b)});
     const ap=el('button',null,'＋ 加照片'),aw=el('button',null,'🛒 加入購物清單');
     ap.onclick=()=>{phTarget=g[0].id;$('addph').click()};
     aw.onclick=()=>addWish(m);
-    a.append(strip,ap,' ',aw);
+    aw.className='addw';
+    a.append(strip,aw,ap);
     g.forEach(d=>{
       const row=el('div','row'),info=el('div','in'),ac=el('div','ac');
       const diff=d.v.unit-m.v.unit;
@@ -176,7 +189,7 @@ function render(){
       $('tax').value=m.tax!==''&&m.tax!=null?m.tax:10;
     };
     a.append(more);
-    list.append(fold(a,'r'+m.name,3));
+    list.append(fold(a,'r'+m.name,4));
   });
   $('st').textContent=!items.length?'還沒有紀錄。按「新增紀錄」記下第一件商品。':list.children.length?'共 '+items.length+' 筆紀錄':'找不到符合的商品。';
 }

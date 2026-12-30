@@ -53,13 +53,14 @@ details[open]>summary::after{content:"收起 ▴"}
 summary .tag,summary .price{margin-bottom:4px}
 /* 照片與黃色價格牌並列 */
 article>details>summary{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
-summary>h2,summary::after{flex-basis:100%}
+summary::after{flex-basis:100%}
+article>details>summary>h2{flex:1 1 calc(100% - 80px);min-width:0}
 summary>.pics{order:1;flex:none;display:flex;align-items:center}
 summary>.pics:empty{display:none}
 summary>.pics~*,summary>.tag{order:2}
 summary>.tag{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
 summary::after{order:5}
-article>details>summary>.addw{order:3;flex-basis:100%}
+article>details>summary>.addw{order:0;flex:none;align-self:center;padding:4px 12px}
 details:not([open])>summary>.pics>.ph:nth-child(n+2){display:none}
 details[open]>summary>.pics:not(:empty){order:4;flex-basis:100%;flex-wrap:wrap;gap:4px}
 article>details>summary>h2{margin-bottom:4px}
@@ -67,7 +68,7 @@ article>details>summary>h2{margin-bottom:4px}
 </head>
 <body>
 <main>
-<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-03</small></h1>
+<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-04</small></h1>
 <div class="bar" style="margin-bottom:8px"><button id="t1" class="p">比價紀錄</button><button id="t2">購物清單</button></div>
 <div id="shop" hidden><label>選擇清單<select id="trip"><option value="">尚無清單</option></select></label>
 <div class="bar"><input id="nt" placeholder="新清單名稱，例：2027年4月" aria-label="新清單名稱"><button id="ntb">建立清單</button></div>
@@ -93,6 +94,7 @@ article>details>summary>h2{margin-bottom:4px}
 <label>合併後的名稱<input id="target" list="names"></label>
 <div id="mmsg" class="low" role="alert"></div>
 <div class="ft"><button id="mno">關閉</button><button class="p" id="myes">合併</button></div></dialog>
+<dialog id="pick"><h2>加到哪一個清單？</h2><div id="plist"></div><div class="ft"><button id="pno">取消</button></div></dialog>
 <dialog id="dlg">
 <label>商品名稱（同名會自動比價）<input id="name" list="names"></label><datalist id="names"></datalist>
 <label>哪裡購入<input id="store" placeholder="例：唐吉訶德 新宿店"></label>
@@ -162,7 +164,8 @@ function render(){
     a.append(el('h2',null,m.name),tag);
     const pics=[...new Set(g.flatMap(photosOf))],strip=el('div','pics');
     pics.forEach(u=>{const b=el('button','ph'),im=el('img');im.src=u;im.alt=m.name;im.loading='lazy';b.append(im);b.style.marginRight='6px';b.onclick=()=>showPhoto(u,g.map(d=>d.id));strip.append(b)});
-    const ap=el('button',null,'＋ 加照片'),aw=el('button',null,'🛒 加入購物清單');
+    const ap=el('button',null,'＋ 加照片'),aw=el('button',null,'🛒＋');
+    aw.title='加入購物清單';aw.setAttribute('aria-label','加入購物清單');
     ap.onclick=()=>{phTarget=g[0].id;$('addph').click()};
     aw.onclick=()=>addWish(m);
     aw.className='addw';
@@ -338,8 +341,20 @@ function tab(shop){
 }
 $('t1').onclick=()=>tab(false);$('t2').onclick=()=>{tab(true);drawWish(true)};
 const wishSave=w=>api({action:'wishSave',id:w.id,d:w}).catch(()=>$('sum').textContent='清單儲存失敗，請確認已部署新版 Apps Script。');
-async function addWish(m){
-  const trip=$('trip').value.trim();
+$('pno').onclick=()=>$('pick').close();
+// 有兩個以上的清單時，每次都先問要加到哪一個
+function addWish(m){
+  const names=[...$('trip').options].map(o=>o.value).filter(Boolean);
+  if(names.length<2)return addTo(m,names[0]||'');
+  $('plist').textContent='';
+  names.forEach(n=>{
+    const b=el('button',null,n);b.style.cssText='display:block;width:100%;margin-bottom:8px';
+    b.onclick=()=>{$('pick').close();addTo(m,n)};$('plist').append(b);
+  });
+  $('pick').showModal();
+}
+async function addTo(m,trip){
+  if(trip){$('trip').value=trip;drawWish(true)}
   if(!trip){tab(true);drawWish(true);$('nt').focus();return}
   if(wishes.some(w=>w.trip===trip&&w.name===m.name)){$('st').textContent='「'+m.name+'」已經在清單裡';return}
   $('st').textContent='加入清單中…';tab(true);

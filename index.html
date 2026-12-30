@@ -68,7 +68,7 @@ article>details>summary>h2{margin-bottom:4px}
 </head>
 <body>
 <main>
-<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-04</small></h1>
+<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-05</small></h1>
 <div class="bar" style="margin-bottom:8px"><button id="t1" class="p">比價紀錄</button><button id="t2">購物清單</button></div>
 <div id="shop" hidden><label>選擇清單<select id="trip"><option value="">尚無清單</option></select></label>
 <div class="bar"><input id="nt" placeholder="新清單名稱，例：2027年4月" aria-label="新清單名稱"><button id="ntb">建立清單</button></div>
@@ -164,11 +164,11 @@ function render(){
     a.append(el('h2',null,m.name),tag);
     const pics=[...new Set(g.flatMap(photosOf))],strip=el('div','pics');
     pics.forEach(u=>{const b=el('button','ph'),im=el('img');im.src=u;im.alt=m.name;im.loading='lazy';b.append(im);b.style.marginRight='6px';b.onclick=()=>showPhoto(u,g.map(d=>d.id));strip.append(b)});
-    const ap=el('button',null,'＋ 加照片'),aw=el('button',null,'🛒＋');
+    const ap=el('button',null,'＋ 加照片'),aw=el('button',null,'🛒 加清單');
     aw.title='加入購物清單';aw.setAttribute('aria-label','加入購物清單');
     ap.onclick=()=>{phTarget=g[0].id;$('addph').click()};
     aw.onclick=()=>addWish(m);
-    aw.className='addw';
+    aw.className='addw p';
     a.append(strip,aw,ap);
     g.forEach(d=>{
       const row=el('div','row'),info=el('div','in'),ac=el('div','ac');

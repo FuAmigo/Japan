@@ -67,11 +67,12 @@ summary>.pics.many>.ph{width:56px;height:56px;margin:0!important}
 summary>.tag>b{display:inline-block;font-size:26px}
 .tag .free{font-size:13px}
 .hist summary{color:var(--mu);font-size:13px}.hist>summary::after{display:none!important}
+.tag .tw{font-size:15px;margin-left:2px}
 </style>
 </head>
 <body>
 <main>
-<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-15</small></h1>
+<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-16</small></h1>
 <div class="bar" style="margin-bottom:8px"><button id="t1" class="p">比價紀錄</button><button id="t2">購物清單</button></div>
 <div id="shop" hidden><label>選擇清單<select id="trip"><option value="">尚無清單</option></select></label>
 <div class="bar"><input id="nt" placeholder="新清單名稱，例：2027年4月" aria-label="新清單名稱"><button id="ntb">建立清單</button></div>
@@ -81,6 +82,7 @@ summary>.tag>b{display:inline-block;font-size:26px}
 <div class="bar"><input id="q" placeholder="搜尋商品或店家" aria-label="搜尋"><button class="p" id="add" disabled>新增紀錄</button></div>
 <button id="merge">合併商品名稱</button>
 <button id="merge2">合併店家名稱</button>
+<button id="catb">店家分類</button>
 <select id="sf" aria-label="選店家" style="margin-top:8px"><option value="">全部店家</option></select>
 <button id="retry" class="p" hidden>重新上傳</button>
 <div id="st">載入中…</div>
@@ -100,6 +102,7 @@ summary>.tag>b{display:inline-block;font-size:26px}
 <div id="mmsg" class="low" role="alert"></div>
 <div class="ft"><button id="mno">關閉</button><button class="p" id="myes">合併</button></div></dialog>
 <dialog id="pick"><h2>加到哪一個清單？</h2><div id="plist"></div><div class="ft"><button id="pno">取消</button></div></dialog>
+<dialog id="cats"><h2>店家分類</h2><div id="clist" style="max-height:55vh;overflow:auto"></div><div id="cmsg2" class="low"></div><div class="ft"><button id="cclose">完成</button></div></dialog>
 <dialog id="dlg">
 <label>商品名稱（同名會自動比價）<input id="name" list="names"></label><datalist id="names"></datalist>
 <div class="r2"><label>哪裡購入<input id="store" placeholder="例：唐吉訶德"></label>
@@ -182,7 +185,7 @@ function render(){
         const a=el('article'),m=g.reduce((x,y)=>y.v.unit<x.v.unit?y:x),tag=el('div','tag');
     const n=+m.qty||1,inc=m.v.inc/n;
     tag.append(el('div',null,'最低價（每一個，含稅）｜'+[m.store,m.branch].filter(Boolean).join(' ')),
-      el('b',null,yen(inc)),el('b',null,nt(inc*m.rate)),
+      el('b',null,yen(inc)),el('span','tw',nt(inc*m.rate)),
       el('div','free','退稅後 '+yen(m.v.jpy/n)+'／'+nt(m.v.unit)));
     a.append(el('h2',null,m.name),tag);
     const pics=[...new Set(g.flatMap(photosOf))],strip=el('div','pics');
@@ -228,7 +231,26 @@ const CATS=[['藥妝店',/藥|松本清|ドラッグ|cosme/i],['便利商店',/�
   ['機場／免稅店',/機場|空港|免稅/],['服飾',/uniqlo|優衣庫|^gu/i],['生活雜貨',/無印|loft|3coins|大創|daiso|seria/i],
   ['電器',/camera|電機|友都八喜|yodobashi/i],['角色周邊',/寶可夢|任天堂|吉伊卡哇|迪士尼/],['綜合百貨',/唐吉|parco|百貨|mall/i],
   ['景點／伴手禮',/水族館|動物園|海洋塔|美麗海|御菓子|伴手禮|富士山/],['其他',/./]];
-const catOf=n=>(CATS.find(c=>c[1].test(n))||CATS[CATS.length-1])[0];
+// 自己指定的分類存在購物清單資料表，清單名稱為 __店家分類
+const CK='__店家分類';
+const autoCat=n=>(CATS.find(c=>c[1].test(n))||CATS[CATS.length-1])[0];
+const catOf=n=>{const o=wishes.find(w=>w.trip===CK&&String(w.name)===n);return o&&CATS.some(c=>c[0]===o.store)?o.store:autoCat(n)};
+$('catb').onclick=()=>{
+  if(!col)return;
+  const list=$('clist');list.textContent='';$('cmsg2').textContent='';
+  [...new Set(items.map(d=>String(d.store).trim()))].sort((a,b)=>a.localeCompare(b,'zh-Hant')).forEach(n=>{
+    const l=el('label',null,n),s=el('select');
+    CATS.forEach(c=>s.append(new Option(c[0],c[0])));s.value=catOf(n);
+    s.onchange=async()=>{
+      $('cmsg2').textContent='儲存中…';
+      try{await api({action:'wishSave',id:'cat:'+n,d:{trip:CK,name:n,store:s.value,jpy:0,qty:1,note:'',done:''}});render();$('cmsg2').textContent=n+' 已改為「'+s.value+'」'}
+      catch(e){$('cmsg2').textContent='儲存失敗，請稍後再試。'}
+    };
+    l.append(s);list.append(l);
+  });
+  $('cats').showModal();
+};
+$('cclose').onclick=()=>$('cats').close();
 // 店家檢視：同一商品只列一次，歷次購買收合在下面
 function renderStore(groups,value,q,newest){
   const list=$('list'),cat=value.startsWith('cat:')?value.slice(4):'',title=cat||value;
@@ -347,7 +369,7 @@ async function api(body){
   const j=await r.json();
   if(!j.ok)throw new Error(j.error);
   server=j.items;apply();
-  if(j.wish){wishes=j.wish;drawWish()}else $('sum').textContent='購物清單需要部署新版 Apps Script。';
+  if(j.wish){const c=()=>JSON.stringify(wishes.filter(w=>w.trip===CK)),old=c();wishes=j.wish;drawWish();if(c()!==old)render()}else $('sum').textContent='購物清單需要部署新版 Apps Script。';
   $('add').disabled=false;
 }
 $('imp').onchange=async()=>{
@@ -422,7 +444,7 @@ async function addTo(m,trip){
 }
 function drawWish(force){
   const sel=$('trip'),cur=sel.value;
-  const names=[...new Set([...myTrips,...wishes.map(w=>String(w.trip))])];
+  const names=[...new Set([...myTrips,...wishes.map(w=>String(w.trip))])].filter(n=>n!=='__店家分類');
   const opts=names.length?names:[''];
   if(JSON.stringify([...sel.options].map(o=>o.value))!==JSON.stringify(opts)){
     sel.textContent='';opts.forEach(n=>sel.append(new Option(n||'尚無清單',n)));sel.value=opts.includes(cur)?cur:opts[0];

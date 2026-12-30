@@ -35,6 +35,18 @@ label{display:block;font-size:13px;color:var(--mu);margin-top:8px}
 .r2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ft{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 #big img{max-width:100%}
+/* 清晰簡約版面 */
+h1{font-size:22px;letter-spacing:.05em}
+article{border-radius:16px;padding:18px;margin-bottom:20px}
+article h2{font-size:22px;font-weight:800;line-height:1.35;margin:0 0 14px;padding-left:12px;border-left:6px solid var(--ac)}
+.tag{border-radius:10px;padding:10px 14px;margin-bottom:12px}
+.row{padding:12px 0}
+article button{border-radius:999px;font-size:14px}
+.ph{width:84px;height:84px;border-radius:10px;cursor:pointer}
+.price{display:flex;gap:14px;align-items:center}
+.price b{display:block;font-size:28px;color:var(--ac);line-height:1.2}
+.price small{display:block;color:var(--mu)}
+#sum{white-space:pre-line;font-size:16px}
 </style>
 </head>
 <body>
@@ -206,7 +218,7 @@ $('addph').onchange=async()=>{
   }catch(e){$('st').textContent='照片讀不了，請改用 JPG 或 PNG。'}
 };
 function showPhoto(u,ids){
-  $('big').querySelector('img').src=u;
+  $('big').querySelector('img').src=u;$('pdel').hidden=false;
   $('pdel').onclick=()=>{$('big').close();ask('確定刪除這張照片？',()=>{
     ids.forEach(id=>{const r=record(id),p=photosOf(r);if(p.includes(u))upload(id,{...r,photo:p.filter(x=>x!==u).join('\n')})});
   })};
@@ -306,14 +318,26 @@ async function addWish(m){
   await wishSave({id:crypto.randomUUID(),trip,name:m.name,store:m.store,jpy:Math.round(m.v.jpy/(+m.qty||1)),qty:1,note:'',done:''});
 }
 function drawWish(force){
-  const trip=$('trip').value.trim(),mine=wishes.filter(w=>String(w.trip)===trip),t=JSON.stringify(mine);
+  const trip=$('trip').value.trim(),mine=wishes.filter(w=>String(w.trip)===trip);
+  // 依目前的比價紀錄，找出每個商品的最低含稅價與照片
+  const info=w=>{
+    const key=String(w.name).trim().toLowerCase();
+    const recs=items.filter(d=>String(d.name).trim().toLowerCase()===key).map(d=>{const v=calc(d),n=+d.qty||1;return{d,inc:v.inc/n,free:v.jpy/n}});
+    const low=recs.sort((a,b)=>a.inc-b.inc)[0];
+    return{low,free:recs.length?Math.min(...recs.map(r=>r.free)):+w.jpy,pic:recs.flatMap(r=>photosOf(r.d))[0]};
+  };
+  const t=JSON.stringify(mine.map(w=>[w,info(w)]));
   $('t2').textContent='購物清單 '+mine.length;
   if(!force&&(t===wlast||$('wl').contains(document.activeElement)))return;
   wlast=t;$('wl').textContent='';
-  $('sum').textContent=mine.length?'預估合計 ¥'+mine.reduce((s,w)=>s+w.jpy*w.qty,0).toLocaleString():'清單是空的。到「比價紀錄」按「加入購物清單」。';
+  $('sum').textContent=mine.length?'結帳預估（含稅）'+yen(mine.reduce((s,w)=>s+(info(w).low?info(w).low.inc:0)*w.qty,0))+'\n退稅後約 '+yen(mine.reduce((s,w)=>s+info(w).free*w.qty,0)):'清單是空的。到「比價紀錄」按「加入購物清單」。';
   mine.forEach(w=>{
     const a=el('article');
-    a.append(el('h2',null,w.name),el('div',null,'參考價（免稅後，每個）'+yen(w.jpy)));
+    const {low,free,pic}=info(w),box=el('div','price'),txt=el('div');
+    if(pic){const b=el('button','ph'),im=el('img');im.src=pic;im.alt=w.name;im.loading='lazy';b.append(im);b.onclick=()=>{$('big').querySelector('img').src=pic;$('pdel').hidden=true;$('big').showModal()};box.append(b)}
+    if(low)txt.append(el('small',null,'最低含稅價（每個）'),el('b',null,yen(low.inc)),el('small',null,low.d.store+'｜退稅後約 '+yen(free)));
+    else txt.append(el('small',null,'比價紀錄找不到同名商品'),el('small',null,'加入時的免稅價 '+yen(w.jpy)));
+    box.append(txt);a.append(el('h2',null,w.name),box);
     [['store','店家','text'],['qty','數量','number'],['note','備註','text']].forEach(([k,label,type])=>{
       const l=el('label',null,label),i=el('input');i.type=type;i.value=w[k];
       i.onchange=()=>{w[k]=i.value;i.blur();wishSave(w)};l.append(i);a.append(l);

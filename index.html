@@ -68,11 +68,15 @@ summary>.tag>b{display:inline-block;font-size:26px}
 .tag .free{font-size:13px}
 .hist summary{color:var(--mu);font-size:13px}.hist>summary::after{display:none!important}
 .tag .tw{font-size:15px;margin-left:2px;font-weight:700}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.top h1{margin:0}.top h1 small{display:block}
+.seg{display:flex;flex:none}.seg button{font-size:13px;padding:6px 10px;border-radius:0}
+.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
 </style>
 </head>
 <body>
 <main>
-<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-18</small></h1>
+<div class="top"><h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261231-01</small></h1><div class="seg" role="group" aria-label="排序"><button id="s1">購買日</button><button id="s2">最新增</button></div></div>
 <div class="bar" style="margin-bottom:8px"><button id="t1" class="p">比價紀錄</button><button id="t2">購物清單</button></div>
 <div id="shop" hidden><label>選擇清單<select id="trip"><option value="">尚無清單</option></select></label>
 <div class="bar"><input id="nt" placeholder="新清單名稱，例：2027年4月" aria-label="新清單名稱"><button id="ntb">建立清單</button></div>
@@ -83,7 +87,6 @@ summary>.tag>b{display:inline-block;font-size:26px}
 <button id="merge">合併商品名稱</button>
 <button id="merge2">合併店家名稱</button>
 <button id="catb">店家分類</button>
-<select id="so" aria-label="排序方式" style="margin-top:8px"><option value="date">排序：購買日期（新到舊）</option><option value="at">排序：最近新增或修改</option></select>
 <select id="sf" aria-label="選店家" style="margin-top:8px"><option value="">全部店家</option></select>
 <button id="retry" class="p" hidden>重新上傳</button>
 <div id="st">載入中…</div>
@@ -131,7 +134,8 @@ summary>.tag>b{display:inline-block;font-size:26px}
 
 <script>
 const $=id=>document.getElementById(id);
-let col=null,items=[],editing=null,photo='',working=false;
+let sortMode='date',limit=30,col=null,items=[],editing=null,photo='',working=false;
+const thumb=u=>u.replace('sz=w1200','sz=w240');
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const yen=n=>'¥'+Math.round(n).toLocaleString(),nt=n=>'NT$'+Math.round(n).toLocaleString();
 function calc(d){
@@ -167,8 +171,9 @@ function render(){
   const list=$('list');list.textContent='';
   $('names').textContent='';
   const day=d=>String(d.date||'').split(/[-\/]/).map(x=>x.padStart(2,'0')).join('-');
-  const newest=(a,b)=>$('so').value==='at'?b.at-a.at:day(b).localeCompare(day(a))||b.at-a.at;
+  const newest=(a,b)=>sortMode==='at'?b.at-a.at:day(b).localeCompare(day(a))||b.at-a.at;
   [...groups.values()].forEach(g=>g.sort(newest));
+  let shown=0;
   // 店家選單
   const sf=$('sf'),store=sf.value,stores=[...new Set(items.map(d=>String(d.store).trim()))].sort((a,b)=>a.localeCompare(b,'zh-Hant'));
   sf.textContent='';sf.append(new Option('全部店家',''));
@@ -185,14 +190,15 @@ function render(){
     $('names').append(new Option(g[0].name));
     if(q&&!g.some(d=>(d.name+' '+d.store).toLowerCase().includes(q)))return;
     g.forEach(d=>d.v=calc(d));
-        const a=el('article'),m=g.reduce((x,y)=>y.v.unit<x.v.unit?y:x),tag=el('div','tag');
+        if(shown++>=limit)return;
+    const a=el('article'),m=g.reduce((x,y)=>y.v.unit<x.v.unit?y:x),tag=el('div','tag');
     const n=+m.qty||1,inc=m.v.inc/n;
     tag.append(el('div',null,'最低價（每一個，含稅）｜'+[m.store,m.branch].filter(Boolean).join(' ')),
       el('b',null,yen(inc)),el('span','tw',nt(inc*m.rate)),
       el('div','free',m.v.inc>m.v.jpy+.5?'退稅後 '+yen(m.v.jpy/n)+'／'+nt(m.v.unit):'不退稅（實付價）'));
     a.append(el('h2',null,m.name),tag);
     const pics=[...new Set(g.flatMap(photosOf))],strip=el('div','pics');
-    pics.forEach(u=>{const b=el('button','ph'),im=el('img');im.src=u;im.alt=m.name;im.loading='lazy';b.append(im);b.style.marginRight='6px';b.onclick=()=>showPhoto(u,g.map(d=>d.id));strip.append(b)});
+    pics.forEach(u=>{const b=el('button','ph'),im=el('img');im.src=thumb(u);im.alt=m.name;im.loading='lazy';b.append(im);b.style.marginRight='6px';b.onclick=()=>showPhoto(u,g.map(d=>d.id));strip.append(b)});
     const ap=el('button',null,'＋ 加照片'),aw=el('button',null,'➕ 加清單');
     aw.title='加入購物清單';aw.setAttribute('aria-label','加入購物清單');
     ap.onclick=()=>{phTarget=g[0].id;$('addph').click()};
@@ -230,12 +236,18 @@ function render(){
     a.append(more);
     list.append(fold(a,'r'+m.name,4));
   });
+  if(shown>limit){
+    const b=el('button',null,'顯示更多（還有 '+(shown-limit)+' 項）');b.style.width='100%';
+    b.onclick=()=>{limit+=30;render()};list.append(b);
+  }
   $('st').textContent=!items.length?'還沒有紀錄。按「新增紀錄」記下第一件商品。':list.children.length?'共 '+items.length+' 筆紀錄':'找不到符合的商品。';
 }
 $('q').oninput=()=>col&&render();
 $('sf').onchange=()=>col&&render();
-try{if(localStorage.getItem('sort')==='at')$('so').value='at'}catch(e){}
-$('so').onchange=()=>{try{localStorage.setItem('sort',$('so').value)}catch(e){}col&&render()};
+const setSort=m=>{sortMode=m;$('s1').className=m==='at'?'':'p';$('s2').className=m==='at'?'p':'';try{localStorage.setItem('sort',m)}catch(e){}};
+try{setSort(localStorage.getItem('sort')==='at'?'at':'date')}catch(e){setSort('date')}
+$('s1').onclick=()=>{setSort('date');col&&render()};
+$('s2').onclick=()=>{setSort('at');col&&render()};
 // 依店名關鍵字分類（由上往下比對）
 const CATS=[['藥妝店',/藥|松本清|ドラッグ|cosme/i],['便利商店',/全家|7-?11|7-?eleven|lawson|羅森|便利/i],['超市',/超市|aeon|西友|life/i],
   ['機場／免稅店',/機場|空港|免稅/],['服飾',/uniqlo|優衣庫|^gu/i],['生活雜貨',/無印|loft|3coins|大創|daiso|seria/i],
@@ -275,7 +287,7 @@ function renderStore(groups,value,q,newest){
   const box=el('article');box.append(el('h2',null,title));
   found.forEach(({mine,min,pic})=>{
     const best=mine.reduce((x,y)=>y.v.unit<x.v.unit?y:x),row=el('div','row'),info=el('div','in'),diff=Math.round(best.v.unit-min);
-    if(pic){const b=el('button','ph'),im=el('img');im.src=pic;im.alt=best.name;im.loading='lazy';b.append(im);b.onclick=()=>{$('big').querySelector('img').src=pic;$('pdel').hidden=true;$('big').showModal()};row.append(b)}
+    if(pic){const b=el('button','ph'),im=el('img');im.src=thumb(pic);im.alt=best.name;im.loading='lazy';b.append(im);b.onclick=()=>{$('big').querySelector('img').src=pic;$('pdel').hidden=true;$('big').showModal()};row.append(b)}
     const price=d=>'含稅 '+yen(d.v.inc/(+d.qty||1))+'／'+nt(d.v.inc*d.rate/(+d.qty||1));
     info.append(el('b',null,best.name),el('div',null,price(best)),
       diff>0?el('small',null,'實付每個比最低價貴 '+nt(diff)):el('div','low','最低價'));
@@ -379,6 +391,7 @@ async function api(body){
   const j=await r.json();
   if(!j.ok)throw new Error(j.error);
   server=j.items;apply();
+  try{localStorage.setItem('cache',JSON.stringify(j))}catch(e){}
   if(j.wish){const c=()=>JSON.stringify(wishes.filter(w=>w.trip===CK)),old=c();wishes=j.wish;drawWish();if(c()!==old)render()}else $('sum').textContent='購物清單需要部署新版 Apps Script。';
   $('add').disabled=false;
 }
@@ -475,7 +488,7 @@ function drawWish(force){
   mine.forEach(w=>{
     const a=el('article');
     const {low,free,pic}=info(w),box=el('div','price'),txt=el('div');
-    if(pic){const b=el('button','ph'),im=el('img');im.src=pic;im.alt=w.name;im.loading='lazy';b.append(im);b.onclick=()=>{$('big').querySelector('img').src=pic;$('pdel').hidden=true;$('big').showModal()};box.append(b)}
+    if(pic){const b=el('button','ph'),im=el('img');im.src=thumb(pic);im.alt=w.name;im.loading='lazy';b.append(im);b.onclick=()=>{$('big').querySelector('img').src=pic;$('pdel').hidden=true;$('big').showModal()};box.append(b)}
     if(low)txt.append(el('small',null,'最低含稅價（每個）'),el('b',null,yen(low.inc)),el('small',null,low.d.store+(free<low.inc-.5?'｜退稅後約 '+yen(free):'｜不退稅')));
     else txt.append(el('small',null,'尚無比價紀錄'+(+w.jpy?'，加入時的免稅價 '+yen(w.jpy):'')));
     box.append(txt);a.append(el('h2',null,(w.done?'✅ ':'')+w.name),box);
@@ -580,8 +593,12 @@ $('retry').onclick=()=>[...failed].forEach(([id,d])=>{const {id:_,v,...rec}=d;up
 const load=()=>api().catch(()=>$('st').textContent='讀取失敗，請確認網路和 Apps Script 網址。');
 if(API.startsWith('https://')){
   col={doc:id=>({set:d=>api({action:'save',id,d}),delete:()=>api({action:'delete',id})})};
-  load();
-  setInterval(()=>{if(!document.hidden&&!document.querySelector('dialog[open]'))load()},30000);
+  try{
+    const c=JSON.parse(localStorage.getItem('cache'));
+    if(c&&c.items){server=c.items;wishes=c.wish||[];apply();drawWish(true);$('add').disabled=false;$('st').textContent='顯示上次資料，更新中…'}
+  }catch(e){}
+  load().then(()=>{if($('st').textContent.includes('更新中'))render()});
+  setInterval(()=>{if(!document.hidden&&!document.querySelector('dialog[open]'))load()},60000);
 }else $('st').textContent='尚未設定資料庫網址，請依安裝說明操作。';
 </script>
 </body>

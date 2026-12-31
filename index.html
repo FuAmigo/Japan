@@ -72,7 +72,7 @@ summary>.tag>b{display:inline-block;font-size:26px}
 </head>
 <body>
 <main>
-<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-17</small></h1>
+<h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261230-18</small></h1>
 <div class="bar" style="margin-bottom:8px"><button id="t1" class="p">比價紀錄</button><button id="t2">購物清單</button></div>
 <div id="shop" hidden><label>選擇清單<select id="trip"><option value="">尚無清單</option></select></label>
 <div class="bar"><input id="nt" placeholder="新清單名稱，例：2027年4月" aria-label="新清單名稱"><button id="ntb">建立清單</button></div>
@@ -83,6 +83,7 @@ summary>.tag>b{display:inline-block;font-size:26px}
 <button id="merge">合併商品名稱</button>
 <button id="merge2">合併店家名稱</button>
 <button id="catb">店家分類</button>
+<select id="so" aria-label="排序方式" style="margin-top:8px"><option value="date">排序：購買日期（新到舊）</option><option value="at">排序：最近新增或修改</option></select>
 <select id="sf" aria-label="選店家" style="margin-top:8px"><option value="">全部店家</option></select>
 <button id="retry" class="p" hidden>重新上傳</button>
 <div id="st">載入中…</div>
@@ -165,8 +166,8 @@ function render(){
   items.forEach(d=>{const k=String(d.name).trim().toLowerCase();if(!groups.has(k))groups.set(k,[]);groups.get(k).push(d)});
   const list=$('list');list.textContent='';
   $('names').textContent='';
-  const day=d=>String(d.date||'').replace(/\//g,'-');
-  const newest=(a,b)=>day(b).localeCompare(day(a))||b.at-a.at;
+  const day=d=>String(d.date||'').split(/[-\/]/).map(x=>x.padStart(2,'0')).join('-');
+  const newest=(a,b)=>$('so').value==='at'?b.at-a.at:day(b).localeCompare(day(a))||b.at-a.at;
   [...groups.values()].forEach(g=>g.sort(newest));
   // 店家選單
   const sf=$('sf'),store=sf.value,stores=[...new Set(items.map(d=>String(d.store).trim()))].sort((a,b)=>a.localeCompare(b,'zh-Hant'));
@@ -233,6 +234,8 @@ function render(){
 }
 $('q').oninput=()=>col&&render();
 $('sf').onchange=()=>col&&render();
+try{if(localStorage.getItem('sort')==='at')$('so').value='at'}catch(e){}
+$('so').onchange=()=>{try{localStorage.setItem('sort',$('so').value)}catch(e){}col&&render()};
 // 依店名關鍵字分類（由上往下比對）
 const CATS=[['藥妝店',/藥|松本清|ドラッグ|cosme/i],['便利商店',/全家|7-?11|7-?eleven|lawson|羅森|便利/i],['超市',/超市|aeon|西友|life/i],
   ['機場／免稅店',/機場|空港|免稅/],['服飾',/uniqlo|優衣庫|^gu/i],['生活雜貨',/無印|loft|3coins|大創|daiso|seria/i],

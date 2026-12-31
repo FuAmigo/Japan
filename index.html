@@ -76,7 +76,7 @@ summary>.tag>b{display:inline-block;font-size:26px}
 </head>
 <body>
 <main>
-<div class="top"><h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261231-01</small></h1><div class="seg" role="group" aria-label="排序"><button id="s1">購買日</button><button id="s2">最新增</button></div></div>
+<div class="top"><h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261231-02</small></h1><div class="seg" role="group" aria-label="排序"><button id="s1">購買日</button><button id="s2">最新增</button></div></div>
 <div class="bar" style="margin-bottom:8px"><button id="t1" class="p">比價紀錄</button><button id="t2">購物清單</button></div>
 <div id="shop" hidden><label>選擇清單<select id="trip"><option value="">尚無清單</option></select></label>
 <div class="bar"><input id="nt" placeholder="新清單名稱，例：2027年4月" aria-label="新清單名稱"><button id="ntb">建立清單</button></div>
@@ -108,9 +108,9 @@ summary>.tag>b{display:inline-block;font-size:26px}
 <dialog id="pick"><h2>加到哪一個清單？</h2><div id="plist"></div><div class="ft"><button id="pno">取消</button></div></dialog>
 <dialog id="cats"><h2>店家分類</h2><div id="clist" style="max-height:55vh;overflow:auto"></div><div id="cmsg2" class="low"></div><div class="ft"><button id="cclose">完成</button></div></dialog>
 <dialog id="dlg">
-<label>商品名稱（同名會自動比價）<input id="name" list="names"></label><datalist id="names"></datalist>
-<div class="r2"><label>哪裡購入<input id="store" placeholder="例：唐吉訶德"></label>
-<label>分店<input id="branch" placeholder="例：新宿店"></label></div>
+<label>商品名稱（同名會自動比價）<input id="name" list="names"></label><datalist id="names"></datalist><datalist id="stores"></datalist><datalist id="branches"></datalist>
+<div class="r2"><label>哪裡購入<input id="store" placeholder="例：唐吉訶德" list="stores"></label>
+<label>分店<input id="branch" placeholder="例：新宿店" list="branches"></label></div>
 <div class="r2">
 <label>幣別<select id="cur"><option value="JPY">日幣</option><option value="TWD">台幣</option></select></label>
 <label>輸入的價格是<select id="kind"><option value="inc">含稅價（會扣掉稅）</option><option value="ex">免稅價（舊制實付）</option></select></label>
@@ -154,7 +154,7 @@ function preview(){
   $('jpy').value=v?yen(v.jpy):'';$('twd').value=v?nt(v.twd):'';
 }
 ['price','off','cut','rate','kind','tax'].forEach(i=>$(i).oninput=preview);
-$('store').oninput=preview;
+$('store').oninput=()=>{preview();suggest()};
 $('cur').oninput=()=>{const t=$('cur').value==='TWD';$('tax').value=t?0:10;$('kind').value=t?'ex':'inc';preview()};
 
 const opened=new Set();
@@ -301,6 +301,13 @@ function renderStore(groups,value,q,newest){
   $('st').textContent=found.length?title+' 共 '+found.length+' 項商品':'找不到符合的商品。';
 }
 
+// 依已有紀錄提供店家、分店建議；分店只列目前所選店家的
+function suggest(){
+  const fill=(id,arr)=>{$(id).textContent='';[...new Set(arr.map(x=>String(x||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-Hant')).forEach(n=>$(id).append(new Option(n)))};
+  const s=$('store').value.trim();
+  fill('stores',items.map(d=>d.store));
+  fill('branches',items.filter(d=>!s||String(d.store).trim()===s).map(d=>d.branch));
+}
 function open(d){
   editing=d||null;photo=d?d.photo||'':'';
   for(const k of ['name','store','price','off'])$(k).value=d?d[k]??'':'';
@@ -311,7 +318,7 @@ function open(d){
   $('tax').value=d&&d.tax!==''&&d.tax!=null?d.tax:10;
   $('qty').value=d&&d.qty||1;$('date').value=d?String(d.date||'').replace(/\//g,'-'):new Date().toLocaleDateString('sv');
   $('rinfo').textContent='';$('note').value=d&&d.note||'';$('branch').value=d&&d.branch||'';
-  $('file').value='';$('msg').textContent='';preview();$('dlg').showModal();
+  $('file').value='';$('msg').textContent='';preview();suggest();$('dlg').showModal();
   if(!d)fetchRate();
 }
 $('add').onclick=()=>open();

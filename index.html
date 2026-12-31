@@ -72,12 +72,13 @@ summary>.tag>b{display:inline-block;font-size:26px}
 .top h1{margin:0}.top h1 small{display:block}
 .seg{display:flex;flex:none}.seg button{font-size:13px;padding:6px 10px;border-radius:0}
 .seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
-summary>.again{grid-column:1/-1;justify-self:end;font-size:13px;padding:5px 12px}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:6px;margin-top:4px}
+.tag .again{margin-left:auto;font-size:13px;padding:4px 12px;background:#fff;color:#17213a;border-color:#fff;white-space:nowrap}
 </style>
 </head>
 <body>
 <main>
-<div class="top"><h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261231-03</small></h1><div class="seg" role="group" aria-label="排序"><button id="s1">購買日</button><button id="s2">最新增</button></div></div>
+<div class="top"><h1>日本購物比價本 <small style="font-size:12px;color:var(--mu)">版本 20261231-04</small></h1><div class="seg" role="group" aria-label="排序"><button id="s1">購買日</button><button id="s2">最新增</button></div></div>
 <div class="bar" style="margin-bottom:8px"><button id="t1" class="p">比價紀錄</button><button id="t2">購物清單</button></div>
 <div id="shop" hidden><label>選擇清單<select id="trip"><option value="">尚無清單</option></select></label>
 <div class="bar"><input id="nt" placeholder="新清單名稱，例：2027年4月" aria-label="新清單名稱"><button id="ntb">建立清單</button></div>
@@ -235,8 +236,9 @@ function render(){
       $('tax').value=m.tax!==''&&m.tax!=null?m.tax:10;
     };
     a.append(more);
-    more.className='again';a.insertBefore(more,ap);
-    list.append(fold(a,'r'+m.name,5));
+    more.className='again';
+    const foot=el('div','foot');foot.append(tag.querySelector('.free'),more);tag.append(foot);
+    list.append(fold(a,'r'+m.name,4));
   });
   if(shown>limit){
     const b=el('button',null,'顯示更多（還有 '+(shown-limit)+' 項）');b.style.width='100%';
